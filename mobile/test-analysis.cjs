@@ -18,7 +18,16 @@ loaded.filename = sourcePath;
 loaded.paths = Module._nodeModulePaths(__dirname);
 loaded._compile(compiled.outputText, sourcePath);
 
-const { ALL_TILES, tileId, tileFromId, legalMoves, analyzeMoves, firstPotentialResponder } = loaded.exports;
+const {
+  ALL_TILES,
+  tileId,
+  tileFromId,
+  legalMoves,
+  analyzeMoves,
+  firstPotentialResponder,
+  solveKnownHandsEndgame,
+  EXACT_ENDGAME_THRESHOLD,
+} = loaded.exports;
 const SAMPLE_HAND = [99, 79, 48, 26, 55, 14, 3, 22, 1, 0];
 
 function passedOnSuits(...values) {
@@ -145,4 +154,40 @@ test("tras una vuelta sin respuestas se reconoce la posibilidad propia", () => {
   ];
   assert.equal(firstPotentialResponder(0, 9, 6, forbidden, [tileId(9, 4)]), 0);
   assert.equal(firstPotentialResponder(0, 9, 6, forbidden, []), null);
+});
+
+
+test("el minimax detecta una salida inmediata como victoria exacta", () => {
+  const hands = [
+    [tileId(1, 9)],
+    [tileId(2, 2)],
+    [tileId(3, 3)],
+    [tileId(4, 4)],
+  ];
+  const result = solveKnownHandsEndgame(hands, 9, 5, 0);
+  assert.equal(result.value, 1);
+  assert(result.nodes > 0);
+  assert(result.states >= 0);
+});
+
+test("el minimax evalúa un cierre por bloqueo según los tantos de las parejas", () => {
+  const hands = [
+    [tileId(0, 0)],
+    [tileId(1, 1)],
+    [tileId(2, 2)],
+    [tileId(3, 3)],
+  ];
+  const result = solveKnownHandsEndgame(hands, 9, 8, 0);
+  assert.equal(result.value, -1);
+});
+
+test("el solucionador exacto limita el árbol a finales cortos", () => {
+  assert.equal(EXACT_ENDGAME_THRESHOLD, 10);
+  const hands = [
+    [tileId(0, 0), tileId(0, 1), tileId(0, 2)],
+    [tileId(1, 1), tileId(1, 2), tileId(1, 3)],
+    [tileId(2, 2), tileId(2, 3), tileId(2, 4)],
+    [tileId(3, 3), tileId(3, 4), tileId(3, 5)],
+  ];
+  assert.throws(() => solveKnownHandsEndgame(hands, 9, 8, 0), /hasta 10 fichas/);
 });
