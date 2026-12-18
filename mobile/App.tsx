@@ -9,7 +9,7 @@ const COLORS = {
   line: "#315B48", cream: "#F4EBD7", muted: "#AFC4B5", lime: "#C7F36B",
   gold: "#EACB86", red: "#F09B86",
 };
-const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 1, 0];
+const SAMPLE_HAND = [99, 79, 48, 26, 55, 14, 3, 22, 1, 0];
 
 type GameSnapshot = {
   hand: number[];
@@ -55,11 +55,11 @@ export default function App() {
   const [hand, setHand] = useState<number[]>(SAMPLE_HAND);
   const [left, setLeft] = useState<number | null>(9);
   const [right, setRight] = useState<number | null>(6);
-  const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], [96]]);
-  const [playedTiles, setPlayedTiles] = useState<number[]>([96]);
+  const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], [69]]);
+  const [playedTiles, setPlayedTiles] = useState<number[]>([69]);
   const [forbidden, setForbidden] = useState<Set<number>[]>([new Set(), new Set(), new Set(), new Set()]);
   const [turn, setTurn] = useState(0);
-  const [selected, setSelected] = useState<number | null>(97);
+  const [selected, setSelected] = useState<number | null>(79);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [handEditOpen, setHandEditOpen] = useState(false);
   const [openingEditOpen, setOpeningEditOpen] = useState(false);
@@ -137,10 +137,10 @@ export default function App() {
     setUndoStack([]);
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
-    setPlayedBy([[], [], [], [96]]);
-    setPlayedTiles([96]);
+    setPlayedBy([[], [], [], [69]]);
+    setPlayedTiles([69]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
-    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setOpeningPlayer(3); setIsDemo(true);
+    setTurn(0); setSelected(79); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setOpeningPlayer(3); setIsDemo(true);
     setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
