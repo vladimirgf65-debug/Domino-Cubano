@@ -141,7 +141,7 @@ jobs:
           echo "===== APK GENERADOS ====="
           find "$APK_DIR" -maxdepth 2 -type f -printf '%p (%s bytes)\\n' | sort
           echo "===== RECURSOS DE ICONO ====="
-          find "$RES_DIR" -type f \\( -iname '*ic_launcher*' -o -iname '*launcher*' \\) -printf '%p (%s bytes)\\n' | sort
+          find "$RES_DIR" -type f \( -iname '*ic_launcher*' -o -iname '*launcher*' \) -printf '%p (%s bytes)\\n' | sort
 
           ARM64_APK="$APK_DIR/app-arm64-v8a-release.apk"
           UNIVERSAL_APK="$APK_DIR/app-universal-release.apk"
@@ -150,8 +150,8 @@ jobs:
 
           # Expo puede ubicar el foreground adaptativo en mipmap o drawable,
           # y cambiar la extensión según la versión del generador.
-          find "$RES_DIR" -type f \\( -iname 'ic_launcher.png' -o -iname 'ic_launcher.webp' \\) -print -quit | grep -q .
-          find "$RES_DIR" -type f \\( -iname 'ic_launcher_foreground.png' -o -iname 'ic_launcher_foreground.webp' \\) -print -quit | grep -q .
+          find "$RES_DIR" -type f \( -iname 'ic_launcher.png' -o -iname 'ic_launcher.webp' \) -print -quit | grep -q .
+          find "$RES_DIR" -type f \( -iname 'ic_launcher_foreground.png' -o -iname 'ic_launcher_foreground.webp' \) -print -quit | grep -q .
           find "$RES_DIR" -type f -path '*/mipmap-anydpi-v26/ic_launcher.xml' -print -quit | grep -q .
           echo "ICONO VERIFICADO: icono clásico y adaptativo presentes"
 
@@ -164,7 +164,7 @@ jobs:
             echo "===== VERIFICANDO $(basename "$apk") ====="
             "$APKSIGNER" verify --verbose "$apk"
             BADGING="$("$AAPT" dump badging "$apk")"
-            printf '%s\\n' "$BADGING" | grep -F "package: name='com.vladimirgf65.dominocubano'"
+            printf '%s\n' "$BADGING" | grep -F "package: name='com.vladimirgf65.dominocubano'"
             unzip -l "$apk" | grep -F 'assets/index.android.bundle'
             echo "VERIFICADO: $(basename "$apk") firmado, paquete correcto y JS integrado"
           done
