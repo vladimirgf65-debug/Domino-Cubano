@@ -1,8 +1,10 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, TextInput,
 } from "react-native";
 import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRolloutsAsync, EXACT_ENDGAME_THRESHOLD } from "./src/analysis";
+import { parseGameState, serializeGameState } from "./src/persistence";
 
 const COLORS = {
   bg: "#071B16", panel: "#102A22", panel2: "#17372B", felt: "#0B3829",
@@ -10,6 +12,7 @@ const COLORS = {
   gold: "#EACB86", red: "#F09B86",
 };
 const SAMPLE_HAND = [99, 79, 48, 26, 55, 14, 3, 22, 1, 0];
+const GAME_STORAGE_KEY = "domino-cubano.game.v1";
 
 type GameSnapshot = {
   hand: number[];
@@ -74,6 +77,56 @@ export default function App() {
   const simulationJobIdRef = useRef(0);
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const [undoStack, setUndoStack] = useState<GameSnapshot[]>([]);
+  const [storageReady, setStorageReady] = useState(false);
+  const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Recupera la partida guardada en el propio teléfono. No requiere Internet.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(GAME_STORAGE_KEY);
+        if (raw) {
+          const saved = parseGameState(raw);
+          if (saved) {
+            setHand(saved.hand);
+            setLeft(saved.left);
+            setRight(saved.right);
+            setPlayedBy(saved.playedBy);
+            setPlayedTiles(saved.playedTiles);
+            setForbidden(saved.forbidden.map(row => new Set(row)));
+            setTurn(saved.turn);
+            setHistory(saved.history);
+            setIsDemo(saved.isDemo);
+            setOpeningPlayer(saved.openingPlayer);
+            setSelected(null);
+            setUndoStack([]);
+          } else {
+            await AsyncStorage.removeItem(GAME_STORAGE_KEY);
+          }
+        }
+      } catch (error) {
+        console.warn("No se pudo recuperar la partida guardada:", error);
+      } finally {
+        if (active) setStorageReady(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  // Serializa las escrituras para que una partida más antigua no sobrescriba la nueva.
+  useEffect(() => {
+    if (!storageReady) return;
+    const snapshot = serializeGameState({
+      hand, left, right, playedBy, playedTiles,
+      forbidden: forbidden.map(row => [...row]),
+      turn, history, isDemo, openingPlayer,
+    });
+    persistQueueRef.current = persistQueueRef.current
+      .catch(() => undefined)
+      .then(() => AsyncStorage.setItem(GAME_STORAGE_KEY, snapshot))
+      .catch(error => console.warn("No se pudo guardar la partida localmente:", error));
+  }, [storageReady, hand, left, right, playedBy, playedTiles, forbidden, turn, history, isDemo, openingPlayer]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
   const currentLegal = legalMoves(hand, left, right);
