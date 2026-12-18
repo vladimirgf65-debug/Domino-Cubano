@@ -60,7 +60,7 @@ export default function App() {
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
-    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setIsDemo(true);
+    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setOpeningPlayer(3); setIsDemo(true);
     setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
@@ -151,7 +151,7 @@ export default function App() {
   }
 
   function toggleHandTile(tile: number) {
-    if (turn !== 0 || playedBy[0].length > 0) {
+    if (turn !== 0 || history.length > 1 || playedBy[0].length > 0) {
       Alert.alert("La mano ya está en juego", "La edición de la mano solo se permite antes de que juegues tu primera ficha.");
       return;
     }
@@ -169,6 +169,7 @@ export default function App() {
       }
       setHand([...hand, tile].sort((a, b) => a - b));
     }
+    setIsDemo(false);
     setResult(null);
     setRolloutResult(null);
   }
@@ -284,7 +285,7 @@ export default function App() {
             <View style={styles.actionRow}>
               {[0, 1, 2, 3].map(player => (
                 <Pill key={player} active={openingPlayer === player} onPress={() => setOpeningPlayer(player)}>
-                  {["Tú", "Rival", "Pareja", "Rival"][player]}
+                  {["Tú J0", "Rival J1", "Pareja J2", "Rival J3"][player]}
                 </Pill>
               ))}
             </View>
