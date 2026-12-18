@@ -54,12 +54,20 @@ export default function App() {
   const [simulationRunning, setSimulationRunning] = useState(false);
   const [simulationProgress, setSimulationProgress] = useState(0);
   const simulationCancelRef = useRef(false);
+  const simulationJobIdRef = useRef(0);
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
   const currentLegal = legalMoves(hand, left, right);
 
+  function cancelSimulationForGameChange() {
+    simulationCancelRef.current = true;
+    simulationJobIdRef.current += 1;
+    setSimulationRunning(false);
+  }
+
   function resetDemo() {
+    cancelSimulationForGameChange();
     simulationCancelRef.current = true;
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
@@ -87,7 +95,7 @@ export default function App() {
         return;
       }
     }
-    simulationCancelRef.current = true;
+    cancelSimulationForGameChange();
     const [a, b] = tileFromId(selected);
     const newLeft = left === null ? a : side === "L" ? (a === left ? b : a) : left;
     const newRight = right === null ? b : side === "R" ? (a === right ? b : a) : right;
@@ -112,7 +120,7 @@ export default function App() {
       Alert.alert("No puedes pasar", "Todavía tienes fichas legales en tu mano.");
       return;
     }
-    simulationCancelRef.current = true;
+    cancelSimulationForGameChange();
     const nextForbidden = forbidden.map(row => new Set(row));
     for (const tile of ALL_TILES) {
       const [a, b] = tileFromId(tile);
@@ -130,7 +138,7 @@ export default function App() {
       Alert.alert("La partida ya avanzó", "Solo puedes cambiar la apertura antes de registrar otra jugada o pase.");
       return;
     }
-    simulationCancelRef.current = true;
+    cancelSimulationForGameChange();
     const previousOpener = playedBy.findIndex(row => row.length > 0);
     const previousOpening = previousOpener >= 0 ? playedBy[previousOpener][0] : undefined;
     let nextHand = [...hand];
@@ -166,7 +174,7 @@ export default function App() {
       Alert.alert("La mano ya está en juego", "La edición de la mano solo se permite antes de que juegues tu primera ficha.");
       return;
     }
-    simulationCancelRef.current = true;
+    cancelSimulationForGameChange();
     if (hand.includes(tile)) {
       setHand(hand.filter(t => t !== tile));
     } else {
@@ -216,6 +224,7 @@ export default function App() {
       return;
     }
     simulationCancelRef.current = false;
+    const jobId = ++simulationJobIdRef.current;
     setSimulationProgress(0);
     setSimulationRunning(true);
     try {
@@ -226,11 +235,13 @@ export default function App() {
         completed => setSimulationProgress(completed),
         () => simulationCancelRef.current,
       );
-      setRolloutResult(analysis);
+      if (jobId === simulationJobIdRef.current) setRolloutResult(analysis);
     } catch (error: any) {
-      Alert.alert("No se pudo simular", error?.message ?? "Revisa la información registrada.");
+      if (jobId === simulationJobIdRef.current) {
+        Alert.alert("No se pudo simular", error?.message ?? "Revisa la información registrada.");
+      }
     } finally {
-      setSimulationRunning(false);
+      if (jobId === simulationJobIdRef.current) setSimulationRunning(false);
     }
   }
 
