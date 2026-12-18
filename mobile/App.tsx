@@ -38,13 +38,13 @@ export default function App() {
   const [hand, setHand] = useState<number[]>(SAMPLE_HAND);
   const [left, setLeft] = useState<number | null>(9);
   const [right, setRight] = useState<number | null>(6);
-  const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], []]);
+  const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], [96]]);
   const [forbidden, setForbidden] = useState<Set<number>[]>([new Set(), new Set(), new Set(), new Set()]);
   const [turn, setTurn] = useState(0);
   const [selected, setSelected] = useState<number | null>(97);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
-  const [history, setHistory] = useState<string[]>(["Partida de ejemplo · mesa 9–6"]);
+  const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
   const currentLegal = legalMoves(hand, left, right);
@@ -52,10 +52,10 @@ export default function App() {
   function resetDemo() {
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
-    setPlayedBy([[], [], [], []]);
+    setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
     setTurn(0); setSelected(97); setPickerOpen(false);
-    setResult(null); setHistory(["Partida de ejemplo · mesa 9–6"]);
+    setResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
   function playSelected(side: "L" | "R") {
@@ -180,7 +180,7 @@ export default function App() {
               <Pill active={pickerOpen} onPress={() => setPickerOpen(!pickerOpen)}>{pickerOpen ? "Cerrar" : "Elegir ficha"}</Pill>
             </View>
             {pickerOpen && <View style={styles.pickerGrid}>
-              {ALL_TILES.filter(t => !used.has(t)).map(tile =>
+              {ALL_TILES.filter(t => !used.has(t) && !forbidden[turn].has(t)).map(tile =>
                 <Tile key={tile} id={tile} compact selected={selected === tile} onPress={() => setSelected(tile)} />,
               )}
             </View>}
@@ -218,7 +218,7 @@ export default function App() {
                 <View><Text style={styles.bestLabel}>PRIMERA OPCIÓN</Text><Text style={styles.bestTile}>{best.display}</Text></View>
                 <View style={styles.bestSide}><Text style={styles.bestSideLabel}>EXTREMO</Text><Text style={styles.bestSideValue}>{best.side === "L" ? "IZQUIERDA" : "DERECHA"}</Text></View>
               </View>
-              <Text style={styles.analysisNote}>Ventaja estimada de la pareja: {(best.teamEdge * 100).toFixed(1)} puntos · {best.compatibleDeals} repartos compatibles</Text>
+              <Text style={styles.analysisNote}>Ventaja de iniciativa estimada de la pareja: {(best.teamEdge * 100).toFixed(1)} puntos · {best.compatibleDeals} repartos compatibles</Text>
               {result?.candidates.map((item, index) => (
                 <View key={item.tile + item.side} style={styles.candidateRow}>
                   <Text style={styles.rank}>{index + 1}</Text>
