@@ -513,6 +513,7 @@ export default function App() {
                       <Text style={styles.candidatePercent}>{(item.winRate * 100).toFixed(1)}% gana</Text>
                     </View>
                   ))}
+                  <Text style={styles.analysisNote}>Continuaciones con minimax exacto: {rolloutResult.exactEndgameRollouts} de {rolloutResult.totalRollouts} evaluaciones.</Text>
                   <Text style={styles.analysisNote}>La simulación usa una política heurística durante la partida y minimax exacto cuando quedan {EXACT_ENDGAME_THRESHOLD} fichas o menos en cada reparto completo muestreado. La comparación entre repartos ocultos sigue siendo una estimación, no una garantía de victoria.</Text>
                 </View>
               )}
