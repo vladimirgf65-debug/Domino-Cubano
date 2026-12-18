@@ -2,12 +2,12 @@
   "expo": {
     "name": "Domino Cubano",
     "slug": "domino-cubano",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.vladimirgf65.dominocubano",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#071B16"
       }
