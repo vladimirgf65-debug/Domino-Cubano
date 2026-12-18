@@ -49,7 +49,7 @@ export default function App() {
   const [openingPlayer, setOpeningPlayer] = useState(3);
   const [isDemo, setIsDemo] = useState(true);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
-  const [rolloutResult, setRolloutResult] = useState<ReturnType<typeof recommendWithRollouts> | null>(null);
+  const [rolloutResult, setRolloutResult] = useState<Awaited<ReturnType<typeof recommendWithRolloutsAsync>> | null>(null);
   const [simulationCount, setSimulationCount] = useState("100");
   const [simulationRunning, setSimulationRunning] = useState(false);
   const [simulationProgress, setSimulationProgress] = useState(0);
