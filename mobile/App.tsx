@@ -46,6 +46,7 @@ export default function App() {
   const [handEditOpen, setHandEditOpen] = useState(false);
   const [openingEditOpen, setOpeningEditOpen] = useState(false);
   const [openingPlayer, setOpeningPlayer] = useState(3);
+  const [isDemo, setIsDemo] = useState(true);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
   const [rolloutResult, setRolloutResult] = useState<ReturnType<typeof recommendWithRollouts> | null>(null);
   const [simulationCount, setSimulationCount] = useState("100");
@@ -59,7 +60,7 @@ export default function App() {
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
-    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false);
+    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setIsDemo(true);
     setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
@@ -90,6 +91,7 @@ export default function App() {
     setLeft(newLeft); setRight(newRight);
     setHistory([(`J${turn}: ${displayTile(selected)} · ${side === "L" ? "izquierda" : "derecha"}`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
+    setIsDemo(false);
     setSelected(null); setPickerOpen(false); setResult(null); setRolloutResult(null);
   }
 
@@ -110,27 +112,32 @@ export default function App() {
     setForbidden(nextForbidden);
     setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
+    setIsDemo(false);
     setSelected(null); setPickerOpen(false); setResult(null); setRolloutResult(null);
   }
 
   function chooseOpening(tile: number) {
-    const previousMoves = playedBy.reduce((sum, row) => sum + row.length, 0);
-    if (previousMoves > 1) {
-      Alert.alert("La partida ya avanzó", "Solo puedes cambiar la apertura antes de registrar más jugadas.");
+    if (history.length > 1) {
+      Alert.alert("La partida ya avanzó", "Solo puedes cambiar la apertura antes de registrar otra jugada o pase.");
       return;
     }
-    if (openingPlayer === 0 && !hand.includes(tile)) {
+    const previousOpener = playedBy.findIndex(row => row.length > 0);
+    const previousOpening = previousOpener >= 0 ? playedBy[previousOpener][0] : undefined;
+    let nextHand = [...hand];
+    if (previousOpener === 0 && previousOpening !== undefined) nextHand.push(previousOpening);
+    if (openingPlayer === 0 && !nextHand.includes(tile)) {
       Alert.alert("Ficha no disponible", "Si tú abres, debes elegir una de tus fichas.");
       return;
     }
-    if (openingPlayer !== 0 && hand.includes(tile)) {
+    if (openingPlayer !== 0 && nextHand.includes(tile)) {
       Alert.alert("Ficha en tu mano", "Un rival no puede abrir con una ficha que tienes tú.");
       return;
     }
+    if (openingPlayer === 0) nextHand = nextHand.filter(t => t !== tile);
+    setHand(nextHand.sort((a, b) => a - b));
     const [a, b] = tileFromId(tile);
     const nextPlayed: number[][] = [[], [], [], []];
     nextPlayed[openingPlayer] = [tile];
-    if (openingPlayer === 0) setHand(hand.filter(t => t !== tile));
     setPlayedBy(nextPlayed);
     setLeft(a); setRight(b);
     setTurn((openingPlayer + 1) % 4);
@@ -138,6 +145,7 @@ export default function App() {
     setSelected(null);
     setPickerOpen(false);
     setOpeningEditOpen(false);
+    setIsDemo(false);
     setResult(null);
     setRolloutResult(null);
   }
@@ -216,7 +224,7 @@ export default function App() {
         </View>
 
         <View style={styles.statusRow}>
-          <Text style={styles.statusLabel}>PARTIDA DE EJEMPLO</Text>
+          <Text style={styles.statusLabel}>{isDemo ? "PARTIDA DE EJEMPLO" : "PARTIDA EN CURSO"}</Text>
           <Text style={styles.statusRight}>10 fichas · sin robo</Text>
         </View>
 
@@ -264,7 +272,7 @@ export default function App() {
           </View>
         )}
         <Pill active={openingEditOpen} onPress={() => {
-          if (playedBy.reduce((sum, row) => sum + row.length, 0) > 1) {
+          if (history.length > 1) {
             Alert.alert("La partida ya avanzó", "La apertura solo se puede cambiar antes de registrar otras jugadas.");
             return;
           }
