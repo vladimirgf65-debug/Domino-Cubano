@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Compilar APK instalable
+    name: Compilar APK instalable y probarlo
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -60,6 +60,25 @@ jobs:
           test -s "$APK"
           ls -lh "$APK"
           sha256sum "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+
+      - name: Instalar y abrir en emulador Android 10
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            APK="$GITHUB_WORKSPACE/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+            adb install "$APK"
+            adb shell monkey -p com.vladimirgf65.dominocubano -c android.intent.category.LAUNCHER 1
+            sleep 12
+            adb shell pidof com.vladimirgf65.dominocubano
+            if adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | grep -E "FATAL EXCEPTION|Unhandled JS Exception"; then
+              echo "La aplicación produjo una excepción al arrancar."
+              exit 1
+            fi
 
       - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
