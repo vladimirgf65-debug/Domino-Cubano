@@ -218,7 +218,7 @@ export default function App() {
       Alert.alert("Espera tu turno", "La simulación compara jugadas cuando te corresponde jugar a ti.");
       return;
     }
-    const count = Number.parseInt(simulationCount, 10);
+    const count = Number(simulationCount.trim());
     if (!Number.isSafeInteger(count) || count < 1) {
       Alert.alert("Cantidad inválida", "Escribe un número entero mayor que cero.");
       return;
@@ -226,6 +226,7 @@ export default function App() {
     simulationCancelRef.current = false;
     const jobId = ++simulationJobIdRef.current;
     setSimulationProgress(0);
+    setRolloutResult(null);
     setSimulationRunning(true);
     try {
       const exact = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
@@ -377,7 +378,7 @@ export default function App() {
             </View>
             <Text style={styles.simulationHint}>
               {simulationRunning
-                ? `Analizando: ${simulationProgress} / ${Number.parseInt(simulationCount, 10) || 0} partidas completadas`
+                ? `Analizando: ${simulationProgress} / ${Number(simulationCount.trim()) || 0} partidas completadas`
                 : "Sin máximo artificial: el cálculo se hace por tandas y puedes detenerlo cuando quieras."}
             </Text>
             <Pressable style={styles.simulationButton} onPress={runSimulation}>
