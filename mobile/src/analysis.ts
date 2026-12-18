@@ -14,6 +14,18 @@ export type Analysis = { candidates: Candidate[]; totalDeals: string };
 export const ALL_TILES: number[] = Array.from({ length: 10 }, (_, a) =>
   Array.from({ length: 10 - a }, (_, offset) => a * 10 + a + offset),
 ).flat();
+const ALL_TILE_SET = new Set<number>(ALL_TILES);
+
+function validateEnds(left: number | null, right: number | null): void {
+  if ((left === null) !== (right === null)) {
+    throw new Error("La mesa debe tener los dos extremos definidos o ninguno.");
+  }
+  for (const value of [left, right]) {
+    if (value !== null && (!Number.isInteger(value) || value < 0 || value > 9)) {
+      throw new Error("Los extremos deben ser números enteros entre 0 y 9.");
+    }
+  }
+}
 
 export function tileId(x: number, y: number): number {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y > 9 || x > 9 || y < 0) {
@@ -25,6 +37,9 @@ export function tileId(x: number, y: number): number {
 }
 
 export function tileFromId(id: number): [number, number] {
+  if (!Number.isInteger(id) || !ALL_TILE_SET.has(id)) {
+    throw new Error("El código de ficha no pertenece al dominó doble-nueve.");
+  }
   return [Math.floor(id / 10), id % 10];
 }
 
@@ -34,6 +49,7 @@ export function displayTile(id: number): string {
 }
 
 export function legalMoves(hand: number[], left: number | null, right: number | null): Move[] {
+  validateEnds(left, right);
   const result: Move[] = [];
   for (const tile of hand) {
     const [a, b] = tileFromId(tile);
@@ -108,16 +124,33 @@ export function analyzeMoves(
   turn = 0,
 ): Analysis {
   if (playedBy.length !== 4 || forbidden.length !== 4) throw new Error("El juego requiere cuatro jugadores.");
+  if (!Number.isInteger(turn) || turn < 0 || turn > 3) throw new Error("El turno debe ser uno de los cuatro asientos.");
+  validateEnds(left, right);
+  if (playedBy.some(row => !Array.isArray(row) || row.length > 10)) {
+    throw new Error("Cada jugador puede registrar como máximo diez fichas jugadas.");
+  }
+  if (hand.length !== 10 - playedBy[0].length) {
+    throw new Error("Tu mano y tus fichas jugadas no suman las diez fichas iniciales.");
+  }
+  if (forbidden.some(row => !(row instanceof Set))) {
+    throw new Error("Los pases deben estar registrados como conjuntos de fichas.");
+  }
+  for (const row of forbidden) for (const tile of row) tileFromId(tile);
   const seen = new Set<number>();
   for (const t of hand) {
+    tileFromId(t);
     if (seen.has(t)) throw new Error("Tienes una ficha repetida en la mano.");
     seen.add(t);
   }
   for (const row of playedBy) {
     for (const t of row) {
+      tileFromId(t);
       if (seen.has(t)) throw new Error("Una ficha aparece más de una vez.");
       seen.add(t);
     }
+  }
+  if (hand.some(tile => forbidden[0].has(tile))) {
+    throw new Error("Un pase tuyo contradice una ficha que todavía aparece en tu mano.");
   }
   const unknown = ALL_TILES.filter(t => !seen.has(t));
   const caps: [number, number, number] = [
