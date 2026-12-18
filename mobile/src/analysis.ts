@@ -336,9 +336,10 @@ function rolloutPick(hand: Set<number>, moves: Move[], player: number, random: (
     }).length;
     return { move, score: 0.25 * (a + b) + flexibility };
   });
-  const target = player % 2 === 0
-    ? Math.max(...ranked.map(item => item.score))
-    : Math.min(...ranked.map(item => item.score));
+  // Todos los jugadores intentan jugar bien para su propio equipo:
+  // descargar tantos y conservar conexiones. El resultado terminal determina
+  // qué equipo gana; invertir esta heurística para los rivales los hacía jugar mal.
+  const target = Math.max(...ranked.map(item => item.score));
   const ties = ranked.filter(item => Math.abs(item.score - target) < 1e-12);
   return ties[Math.floor(random() * ties.length)].move;
 }
