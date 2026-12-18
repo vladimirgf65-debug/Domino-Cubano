@@ -1,0 +1,318 @@
+import React, { useMemo, useState } from "react";
+import {
+  Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable,
+} from "react-native";
+import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId } from "./src/analysis";
+
+const COLORS = {
+  bg: "#071B16", panel: "#102A22", panel2: "#17372B", felt: "#0B3829",
+  line: "#315B48", cream: "#F4EBD7", muted: "#AFC4B5", lime: "#C7F36B",
+  gold: "#EACB86", red: "#F09B86",
+};
+const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 10, 0];
+
+function Tile({ id, selected = false, compact = false, onPress }: {
+  id: number; selected?: boolean; compact?: boolean; onPress?: () => void;
+}) {
+  const [a, b] = tileFromId(id);
+  return (
+    <Pressable onPress={onPress} style={[
+      styles.tile, compact && styles.tileCompact, selected && styles.tileSelected,
+    ]}>
+      <Text style={[styles.tileNumber, compact && styles.tileNumberSmall]}>{a}</Text>
+      <View style={styles.tileDivider} />
+      <Text style={[styles.tileNumber, compact && styles.tileNumberSmall]}>{b}</Text>
+    </Pressable>
+  );
+}
+
+function Pill({ children, active = false, onPress }: any) {
+  return (
+    <Pressable onPress={onPress} style={[styles.pill, active && styles.pillActive]}>
+      <Text style={[styles.pillText, active && styles.pillTextActive]}>{children}</Text>
+    </Pressable>
+  );
+}
+
+export default function App() {
+  const [hand, setHand] = useState<number[]>(SAMPLE_HAND);
+  const [left, setLeft] = useState<number | null>(9);
+  const [right, setRight] = useState<number | null>(6);
+  const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], []]);
+  const [forbidden, setForbidden] = useState<Set<number>[]>([new Set(), new Set(), new Set(), new Set()]);
+  const [turn, setTurn] = useState(0);
+  const [selected, setSelected] = useState<number | null>(97);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
+  const [history, setHistory] = useState<string[]>(["Partida de ejemplo · mesa 9–6"]);
+  const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
+  const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
+  const currentLegal = legalMoves(hand, left, right);
+
+  function resetDemo() {
+    setHand(SAMPLE_HAND);
+    setLeft(9); setRight(6);
+    setPlayedBy([[], [], [], []]);
+    setForbidden([new Set(), new Set(), new Set(), new Set()]);
+    setTurn(0); setSelected(97); setPickerOpen(false);
+    setResult(null); setHistory(["Partida de ejemplo · mesa 9–6"]);
+  }
+
+  function playSelected(side: "L" | "R") {
+    if (selected === null) {
+      Alert.alert("Selecciona una ficha", "Toca una ficha antes de registrarla.");
+      return;
+    }
+    const moves = legalMoves(hand, left, right);
+    if (turn === 0 && !moves.some(m => m.tile === selected && m.side === side)) {
+      Alert.alert("Jugada no válida", "Esa ficha no conecta con el extremo elegido.");
+      return;
+    }
+    if (turn !== 0) {
+      const [a, b] = tileFromId(selected);
+      if (left !== null && right !== null && ![a, b].includes(side === "L" ? left : right)) {
+        Alert.alert("Jugada no válida", "La ficha no conecta con ese extremo.");
+        return;
+      }
+    }
+    const [a, b] = tileFromId(selected);
+    const newLeft = left === null ? a : side === "L" ? (a === left ? b : a) : left;
+    const newRight = right === null ? b : side === "R" ? (a === right ? b : a) : right;
+    const nextPlayed = playedBy.map(row => [...row]);
+    nextPlayed[turn].push(selected);
+    setPlayedBy(nextPlayed);
+    if (turn === 0) setHand(hand.filter(t => t !== selected));
+    setLeft(newLeft); setRight(newRight);
+    setHistory([(`J${turn}: ${displayTile(selected)} · ${side === "L" ? "izquierda" : "derecha"}`), ...history].slice(0, 6));
+    setTurn((turn + 1) % 4);
+    setSelected(null); setPickerOpen(false); setResult(null);
+  }
+
+  function registerPass() {
+    if (left === null || right === null) {
+      Alert.alert("Todavía no hay mesa", "Primero debe abrirse la partida.");
+      return;
+    }
+    if (turn === 0 && currentLegal.length > 0) {
+      Alert.alert("No puedes pasar", "Todavía tienes fichas legales en tu mano.");
+      return;
+    }
+    const nextForbidden = forbidden.map(row => new Set(row));
+    for (const tile of ALL_TILES) {
+      const [a, b] = tileFromId(tile);
+      if (a === left || b === left || a === right || b === right) nextForbidden[turn].add(tile);
+    }
+    setForbidden(nextForbidden);
+    setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
+    setTurn((turn + 1) % 4);
+    setSelected(null); setResult(null);
+  }
+
+  function runAnalysis() {
+    try {
+      const analysis = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
+      setResult(analysis);
+      if (!analysis.candidates.length) Alert.alert("Sin jugadas", "No tienes fichas legales en este turno.");
+    } catch (error: any) {
+      Alert.alert("No se pudo analizar", error?.message ?? "Revisa las fichas y los pases registrados.");
+    }
+  }
+
+  const best = result?.candidates[0];
+  const currentSeat = ["TÚ", "RIVAL", "PAREJA", "RIVAL"][turn];
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
+      <ScrollView contentContainerStyle={styles.page}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.kicker}>DOBLE NUEVE · PAREJAS</Text>
+            <Text style={styles.title}>DOMINÓ <Text style={styles.titleAccent}>CUBANO</Text></Text>
+          </View>
+          <View style={styles.localBadge}><View style={styles.dot} /><Text style={styles.localText}>LOCAL</Text></View>
+        </View>
+
+        <View style={styles.statusRow}>
+          <Text style={styles.statusLabel}>PARTIDA DE EJEMPLO</Text>
+          <Text style={styles.statusRight}>10 fichas · sin robo</Text>
+        </View>
+
+        <View style={styles.board}>
+          <View style={styles.seatsRow}>
+            <View style={styles.seat}><Text style={styles.seatRole}>RIVAL</Text><Text style={styles.seatCount}>{10 - playedBy[1].length} fichas</Text></View>
+            <View style={[styles.seat, turn === 2 && styles.seatTurn]}><Text style={styles.seatRole}>TU PAREJA</Text><Text style={styles.seatCount}>{10 - playedBy[2].length} fichas</Text></View>
+          </View>
+          <View style={styles.tableCenter}>
+            <Text style={styles.tableCaption}>EXTREMOS DE LA MESA</Text>
+            <View style={styles.endsRow}>
+              <View style={styles.endBox}><Text style={styles.endLabel}>IZQ.</Text><Text style={styles.endNumber}>{left ?? "—"}</Text></View>
+              <Text style={styles.chain}>···</Text>
+              <View style={styles.centerMark}><Text style={styles.centerGlyph}>✦</Text><Text style={styles.centerName}>MESA</Text></View>
+              <Text style={styles.chain}>···</Text>
+              <View style={styles.endBox}><Text style={styles.endLabel}>DER.</Text><Text style={styles.endNumber}>{right ?? "—"}</Text></View>
+            </View>
+            <Text style={styles.turnText}>TURNO ACTUAL · {currentSeat}</Text>
+          </View>
+          <View style={styles.seatsRow}>
+            <View style={[styles.seat, styles.seatYou, turn === 0 && styles.seatTurn]}><Text style={styles.seatRole}>TÚ · J0</Text><Text style={styles.seatCount}>{hand.length} fichas</Text></View>
+            <View style={[styles.seat, turn === 3 && styles.seatTurn]}><Text style={styles.seatRole}>RIVAL</Text><Text style={styles.seatCount}>{10 - playedBy[3].length} fichas</Text></View>
+          </View>
+        </View>
+
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>MIS FICHAS</Text>
+          <Text style={styles.sectionMeta}>{hand.length} restantes</Text>
+        </View>
+        <View style={styles.hand}>
+          {hand.map(tile => <Tile key={tile} id={tile} selected={selected === tile} onPress={() => setSelected(tile)} />)}
+          {hand.length === 0 && <Text style={styles.empty}>No quedan fichas en tu mano.</Text>}
+        </View>
+
+        {turn !== 0 && (
+          <View style={styles.pickerPanel}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>REGISTRAR FICHA DEL JUGADOR {turn}</Text>
+              <Pill active={pickerOpen} onPress={() => setPickerOpen(!pickerOpen)}>{pickerOpen ? "Cerrar" : "Elegir ficha"}</Pill>
+            </View>
+            {pickerOpen && <View style={styles.pickerGrid}>
+              {ALL_TILES.filter(t => !used.has(t)).map(tile =>
+                <Tile key={tile} id={tile} compact selected={selected === tile} onPress={() => setSelected(tile)} />,
+              )}
+            </View>}
+          </View>
+        )}
+
+        <View style={styles.actions}>
+          <Pressable style={styles.primaryButton} onPress={runAnalysis}>
+            <Text style={styles.primaryButtonText}>✦  ANALIZAR MEJORES JUGADAS</Text>
+          </Pressable>
+          <View style={styles.actionRow}>
+            <Pressable style={styles.secondaryButton} onPress={() => playSelected("L")}><Text style={styles.secondaryText}>Jugar izquierda</Text></Pressable>
+            <Pressable style={styles.secondaryButton} onPress={() => playSelected("R")}><Text style={styles.secondaryText}>Jugar derecha</Text></Pressable>
+          </View>
+          <View style={styles.actionRow}>
+            <Pressable style={styles.passButton} onPress={registerPass}><Text style={styles.passText}>Registrar pase</Text></Pressable>
+            <Pressable style={styles.resetButton} onPress={resetDemo}><Text style={styles.resetText}>Reiniciar ejemplo</Text></Pressable>
+          </View>
+        </View>
+
+        <View style={styles.analysisCard}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>RECOMENDACIÓN</Text>
+            <Text style={styles.sectionMeta}>ANÁLISIS LOCAL</Text>
+          </View>
+          {!best ? (
+            <View style={styles.emptyAnalysis}>
+              <Text style={styles.spark}>✦</Text>
+              <Text style={styles.emptyTitle}>Calcula tu mejor jugada</Text>
+              <Text style={styles.emptyBody}>Se comparan las fichas legales y los repartos compatibles con los pases conocidos.</Text>
+            </View>
+          ) : (
+            <View>
+              <View style={styles.bestMove}>
+                <View><Text style={styles.bestLabel}>PRIMERA OPCIÓN</Text><Text style={styles.bestTile}>{best.display}</Text></View>
+                <View style={styles.bestSide}><Text style={styles.bestSideLabel}>EXTREMO</Text><Text style={styles.bestSideValue}>{best.side === "L" ? "IZQUIERDA" : "DERECHA"}</Text></View>
+              </View>
+              <Text style={styles.analysisNote}>Ventaja probabilística de tu pareja: {(best.teamEdge * 100).toFixed(1)} puntos</Text>
+              {result?.candidates.map((item, index) => (
+                <View key={item.tile + item.side} style={styles.candidateRow}>
+                  <Text style={styles.rank}>{index + 1}</Text>
+                  <Text style={styles.candidateName}>{item.display} · {item.side === "L" ? "Izq." : "Der."}</Text>
+                  <Text style={styles.candidatePercent}>{(item.blockedProbability * 100).toFixed(1)}% bloqueo</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.historyCard}>
+          <Text style={styles.sectionTitle}>MOVIMIENTOS RECIENTES</Text>
+          {history.map((item, index) => <Text key={index} style={styles.historyItem}>{item}</Text>)}
+        </View>
+        <Text style={styles.footer}>Motor combinatorio local · No necesita internet durante la partida</Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: COLORS.bg },
+  page: { padding: 18, paddingBottom: 42, gap: 16 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8 },
+  kicker: { color: COLORS.gold, fontSize: 10, letterSpacing: 2, fontWeight: "800" },
+  title: { color: COLORS.cream, fontSize: 25, fontWeight: "900", letterSpacing: 0.5, marginTop: 4 },
+  titleAccent: { color: COLORS.lime },
+  localBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: COLORS.panel2, borderColor: COLORS.line, borderWidth: 1, borderRadius: 30, paddingHorizontal: 12, paddingVertical: 8 },
+  dot: { width: 7, height: 7, borderRadius: 5, backgroundColor: COLORS.lime },
+  localText: { color: COLORS.lime, fontSize: 10, fontWeight: "900", letterSpacing: 1.2 },
+  statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  statusLabel: { color: COLORS.muted, fontSize: 10, letterSpacing: 1.1, fontWeight: "800" },
+  statusRight: { color: COLORS.muted, fontSize: 11 },
+  board: { backgroundColor: COLORS.felt, borderRadius: 22, borderWidth: 1, borderColor: COLORS.line, padding: 14, minHeight: 230, justifyContent: "space-between" },
+  seatsRow: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
+  seat: { backgroundColor: "#0A2A20", borderWidth: 1, borderColor: COLORS.line, borderRadius: 12, padding: 10, minWidth: 102 },
+  seatYou: { borderColor: COLORS.lime },
+  seatTurn: { borderColor: COLORS.lime, backgroundColor: "#24442B" },
+  seatRole: { color: COLORS.cream, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 },
+  seatCount: { color: COLORS.muted, fontSize: 11, marginTop: 4 },
+  tableCenter: { alignItems: "center", paddingVertical: 13 },
+  tableCaption: { color: "#9EBDAA", fontSize: 9, letterSpacing: 1.5, fontWeight: "800" },
+  endsRow: { flexDirection: "row", alignItems: "center", marginTop: 10, gap: 6 },
+  endBox: { width: 48, height: 54, backgroundColor: COLORS.cream, borderRadius: 9, justifyContent: "center", alignItems: "center" },
+  endLabel: { color: "#536455", fontSize: 8, fontWeight: "800" },
+  endNumber: { color: "#17291F", fontSize: 22, fontWeight: "900" },
+  centerMark: { alignItems: "center", width: 54 },
+  centerGlyph: { color: COLORS.gold, fontSize: 22 },
+  centerName: { color: COLORS.cream, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  chain: { color: "#83A592", fontSize: 15, letterSpacing: 1 },
+  turnText: { color: COLORS.lime, fontSize: 10, letterSpacing: 1.2, fontWeight: "900", marginTop: 12 },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
+  sectionTitle: { color: COLORS.cream, fontSize: 12, fontWeight: "900", letterSpacing: 1.4 },
+  sectionMeta: { color: COLORS.muted, fontSize: 10, letterSpacing: 0.8 },
+  hand: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tile: { width: 61, height: 42, backgroundColor: COLORS.cream, borderRadius: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 5, borderWidth: 2, borderColor: "#D6C9AF" },
+  tileCompact: { width: 50, height: 34, borderRadius: 6 },
+  tileSelected: { borderColor: COLORS.lime, backgroundColor: "#FFF6D8", transform: [{ translateY: -3 }] },
+  tileNumber: { color: "#14261D", fontSize: 16, fontWeight: "900" },
+  tileNumberSmall: { fontSize: 13 },
+  tileDivider: { width: 1, height: "70%", backgroundColor: "#B5AA94" },
+  empty: { color: COLORS.muted, fontSize: 12, padding: 12 },
+  pickerPanel: { backgroundColor: COLORS.panel, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: COLORS.line },
+  pickerHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  pickerTitle: { color: COLORS.cream, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  pill: { borderRadius: 20, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 12, paddingVertical: 7 },
+  pillActive: { backgroundColor: COLORS.lime, borderColor: COLORS.lime },
+  pillText: { color: COLORS.cream, fontSize: 10, fontWeight: "800" },
+  pillTextActive: { color: COLORS.bg },
+  pickerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
+  actions: { gap: 9 },
+  primaryButton: { backgroundColor: COLORS.lime, padding: 16, borderRadius: 14, alignItems: "center", minHeight: 52, justifyContent: "center" },
+  primaryButtonText: { color: "#172519", fontSize: 12, fontWeight: "900", letterSpacing: 0.8 },
+  actionRow: { flexDirection: "row", gap: 9 },
+  secondaryButton: { flex: 1, backgroundColor: COLORS.panel2, borderColor: COLORS.line, borderWidth: 1, padding: 13, borderRadius: 12, alignItems: "center", minHeight: 46, justifyContent: "center" },
+  secondaryText: { color: COLORS.cream, fontSize: 11, fontWeight: "800" },
+  passButton: { flex: 1, borderColor: "#8D7150", borderWidth: 1, padding: 12, borderRadius: 12, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  passText: { color: COLORS.gold, fontSize: 11, fontWeight: "800" },
+  resetButton: { flex: 1, backgroundColor: "#2B2921", padding: 12, borderRadius: 12, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  resetText: { color: COLORS.muted, fontSize: 11, fontWeight: "800" },
+  analysisCard: { backgroundColor: COLORS.panel, borderColor: COLORS.line, borderWidth: 1, borderRadius: 18, padding: 15 },
+  emptyAnalysis: { alignItems: "center", paddingVertical: 18 },
+  spark: { color: COLORS.lime, fontSize: 27 },
+  emptyTitle: { color: COLORS.cream, fontSize: 15, fontWeight: "900", marginTop: 6 },
+  emptyBody: { color: COLORS.muted, fontSize: 11, textAlign: "center", lineHeight: 17, marginTop: 7, maxWidth: 260 },
+  bestMove: { backgroundColor: "#1A3A2A", borderRadius: 14, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderWidth: 1, borderColor: "#507A42" },
+  bestLabel: { color: COLORS.lime, fontSize: 9, fontWeight: "900", letterSpacing: 1.3 },
+  bestTile: { color: COLORS.cream, fontSize: 28, fontWeight: "900", marginTop: 4 },
+  bestSide: { alignItems: "flex-end" },
+  bestSideLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "800" },
+  bestSideValue: { color: COLORS.gold, fontSize: 11, fontWeight: "900", marginTop: 5 },
+  analysisNote: { color: COLORS.muted, fontSize: 10, marginVertical: 11 },
+  candidateRow: { flexDirection: "row", alignItems: "center", paddingVertical: 9, borderTopWidth: 1, borderTopColor: COLORS.line, gap: 10 },
+  rank: { width: 20, color: COLORS.gold, fontWeight: "900" },
+  candidateName: { flex: 1, color: COLORS.cream, fontSize: 12, fontWeight: "800" },
+  candidatePercent: { color: COLORS.muted, fontSize: 10 },
+  historyCard: { backgroundColor: COLORS.panel, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: COLORS.line, gap: 8 },
+  historyItem: { color: COLORS.muted, fontSize: 11, borderBottomColor: COLORS.line, borderBottomWidth: 1, paddingBottom: 7 },
+  footer: { color: "#7F998A", textAlign: "center", fontSize: 9, letterSpacing: 0.5, marginTop: 2 },
+});
