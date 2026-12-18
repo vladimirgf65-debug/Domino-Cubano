@@ -399,7 +399,6 @@ class Position:
             raise ValueError("El análisis Monte Carlo está disponible cuando te toca jugar (asiento 0).")
         if not isinstance(simulations,int) or simulations<1:
             raise ValueError("Las simulaciones deben ser un entero positivo.")
-        base=self.recommend()
         moves=self.legal_moves()
         if not moves:
             return {"move":None,"candidates":[],"simulations":0,"reason":"No tienes jugadas legales."}
