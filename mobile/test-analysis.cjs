@@ -232,3 +232,52 @@ test("la simulación completa usa minimax al quedar diez fichas o menos", async 
   assert.equal(result.exactEndgameRollouts, result.totalRollouts);
   assert.equal(result.endgameThreshold, EXACT_ENDGAME_THRESHOLD);
 });
+
+const persistencePath = path.join(__dirname, "src", "persistence.ts");
+const persistenceSource = fs.readFileSync(persistencePath, "utf8");
+const persistenceCompiled = ts.transpileModule(persistenceSource, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2020,
+  },
+});
+const persistenceModule = new Module(persistencePath, module);
+persistenceModule.filename = persistencePath;
+persistenceModule.paths = Module._nodeModulePaths(__dirname);
+persistenceModule._compile(persistenceCompiled.outputText, persistencePath);
+const { serializeGameState, parseGameState } = persistenceModule.exports;
+
+test("la partida se serializa y recupera sin perder fichas ni restricciones", () => {
+  const state = {
+    hand: SAMPLE_HAND,
+    left: 9,
+    right: 6,
+    playedBy: [[], [], [], [69]],
+    playedTiles: [69],
+    forbidden: [[], [], [], []],
+    turn: 0,
+    history: ["J3: 9–6 · apertura"],
+    isDemo: true,
+    openingPlayer: 3,
+  };
+  assert.deepEqual(parseGameState(serializeGameState(state)), state);
+});
+
+test("el guardado local rechaza fichas duplicadas y datos corruptos", () => {
+  const state = {
+    hand: SAMPLE_HAND,
+    left: 9,
+    right: 6,
+    playedBy: [[], [], [], [69]],
+    playedTiles: [69],
+    forbidden: [[], [], [], []],
+    turn: 0,
+    history: [],
+    isDemo: false,
+    openingPlayer: 3,
+  };
+  const duplicate = { ...state, hand: [...SAMPLE_HAND, 69] };
+  assert.equal(parseGameState(serializeGameState(duplicate)), null);
+  assert.equal(parseGameState("{esto no es json"), null);
+  assert.equal(parseGameState(JSON.stringify({ version: 99 })), null);
+});
