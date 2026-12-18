@@ -375,6 +375,18 @@ export default function App() {
   const best = result?.candidates[0];
   const currentSeat = ["TÚ", "RIVAL", "PAREJA", "RIVAL"][turn];
 
+  if (!storageReady) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <StatusBar barStyle="light-content" />
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <Text style={styles.title}>DOMINÓ CUBANO</Text>
+          <Text style={styles.emptyBody}>RECUPERANDO TU PARTIDA GUARDADA...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
