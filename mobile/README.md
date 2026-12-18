@@ -25,7 +25,7 @@ Para generar un APK instalable se debe configurar EAS Build con una cuenta Expo 
 
 - **Análisis combinatorio exacto:** cuenta repartos compatibles con las fichas conocidas y restricciones de pases; calcula quién podría responder primero y los casos de bloqueo para cada jugada.
 - **Simulación de partidas:** muestrea repartos compatibles y juega cada escenario hasta que alguien se queda sin fichas o se bloquea la mesa. La política base de cada asiento solo usa su mano y la mesa.
-- La cantidad de simulaciones se introduce en pantalla. No hay un número máximo fijado por el programa; el tiempo y la memoria del móvil sí son límites físicos. Para empezar, prueba con 100 o 500.
+- La cantidad de simulaciones se introduce en pantalla. No hay un máximo artificial; el motor procesa las partidas por tandas, muestra el progreso y permite detener el cálculo. El tiempo y la memoria del móvil siguen siendo límites físicos. Para empezar, prueba con 100 o 500.
 - El resultado Monte Carlo es una estimación contra la política base incorporada; no constituye una garantía de victoria ni equivale a una solución perfecta de información imperfecta.
 
 ## Nota sobre el motor
