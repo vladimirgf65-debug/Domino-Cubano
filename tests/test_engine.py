@@ -67,9 +67,6 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(first[4]),15)
         self.assertTrue(all(t not in p.forbidden[1] for t in first[1]))
 
-if __name__=="__main__": unittest.main()
-
-
 import unittest
 from domino_cubano import tile_id
 from search import solve_complete_deal
@@ -114,6 +111,41 @@ class ExactSearchTests(unittest.TestCase):
         hands = [[tile_id(1, 1)], [tile_id(1, 1)], [], []]
         with self.assertRaises(ValueError):
             solve_complete_deal(hands, 9, 8)
+
+
+
+
+class MonteCarloTests(unittest.TestCase):
+    def make_position(self):
+        p=new_position([(9,9),(9,7),(8,4),(6,2),(5,5),(4,1),(3,0),(2,2),(1,0),(0,0)])
+        p.left=9
+        p.right=6
+        return p
+
+    def test_batch_sampler_is_reproducible_and_complete(self):
+        p=self.make_position()
+        first=p.sample_hidden_deals(3,seed=2026)
+        second=p.sample_hidden_deals(3,seed=2026)
+        self.assertEqual(first,second)
+        for deal in first:
+            self.assertEqual([len(deal[x]) for x in (1,2,3)],[10,10,10])
+            self.assertEqual(len(deal[4]),15)
+            self.assertEqual(len(set.union(*deal.values())),45)
+
+    def test_monte_carlo_scores_every_legal_move(self):
+        p=self.make_position()
+        result=p.recommend_monte_carlo(simulations=6,seed=77)
+        self.assertEqual(len(result["candidates"]),len(p.legal_moves()))
+        self.assertEqual(result["simulations"],6)
+        for item in result["candidates"]:
+            self.assertAlmostEqual(item["win_rate"]+item["draw_rate"]+item["loss_rate"],1.0)
+            self.assertIn(item["expected_team_value"],(-1.0,0.0,1.0))
+
+    def test_monte_carlo_requires_user_turn(self):
+        p=self.make_position()
+        p.turn=1
+        with self.assertRaises(ValueError):
+            p.recommend_monte_carlo(simulations=1,seed=1)
 
 
 if __name__ == "__main__":
