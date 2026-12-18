@@ -138,50 +138,173 @@ class Position:
             return ans
         return count(0,0,0,0,False),favorable(0,0,0,0,False)
 
+    def _response_distribution(self, ends:tuple[int,int]):
+        """Cuenta exactamente los repartos compatibles por capacidad de respuesta.
+        El bit 0 corresponde al jugador 1, el bit 1 al 2 y el bit 2 al 3.
+        Cada reparto legal de fichas ocultas tiene el mismo peso.
+        """
+        unknown=self.unknown_tiles()
+        caps=tuple(self.remaining_counts()[1:])
+        if len(unknown)!=sum(caps)+DEAD_SIZE:
+            raise ValueError("Los datos no cuadran con 10 fichas iniciales y 15 fuera de juego.")
+        for j,p in enumerate((1,2,3)):
+            if sum(1 for t in unknown if t not in self.forbidden[p])<caps[j]:
+                raise ValueError("No existe un reparto compatible con los pases registrados.")
+        eligible=[]
+        playable=[]
+        for t in unknown:
+            eligible.append(tuple(j for j,p in enumerate((1,2,3)) if t not in self.forbidden[p]))
+            a,b=tile_from_id(t)
+            playable.append(ends[0] in (a,b) or ends[1] in (a,b))
+
+        zero=(0,)*8
+        @lru_cache(maxsize=None)
+        def distribution(i,c0,c1,c2):
+            counts=(c0,c1,c2)
+            if any(counts[j]>caps[j] for j in range(3)): return zero
+            left=len(unknown)-i
+            need=sum(caps)-sum(counts)
+            if need<0 or need>left: return zero
+            if i==len(unknown):
+                return (1,0,0,0,0,0,0,0) if counts==caps else zero
+            out=[0]*8
+            # La ficha puede quedar fuera del reparto.
+            sub=distribution(i+1,c0,c1,c2)
+            for mask,value in enumerate(sub): out[mask]+=value
+            # O asignarse a cualquiera de los jugadores que no la hayan descartado.
+            for j in eligible[i]:
+                nxt=list(counts); nxt[j]+=1
+                sub=distribution(i+1,*nxt)
+                shift=(1<<j) if playable[i] else 0
+                for mask,value in enumerate(sub):
+                    if value: out[mask|shift]+=value
+            return tuple(out)
+
+        return distribution(0,0,0,0)
+
+    def count_hidden_deals(self):
+        """Número exacto de repartos ocultos compatibles con los datos conocidos."""
+        unknown=self.unknown_tiles()
+        caps=tuple(self.remaining_counts()[1:])
+        if len(unknown)!=sum(caps)+DEAD_SIZE:
+            raise ValueError("Los datos no cuadran con 10 fichas iniciales y 15 fuera de juego.")
+        eligible=[tuple(j for j,p in enumerate((1,2,3)) if t not in self.forbidden[p]) for t in unknown]
+        @lru_cache(maxsize=None)
+        def count(i,c0,c1,c2):
+            counts=(c0,c1,c2)
+            if any(counts[j]>caps[j] for j in range(3)): return 0
+            left=len(unknown)-i; need=sum(caps)-sum(counts)
+            if need<0 or need>left: return 0
+            if i==len(unknown): return int(counts==caps)
+            ans=count(i+1,c0,c1,c2)  # ficha fuera del reparto
+            for j in eligible[i]:
+                nxt=list(counts); nxt[j]+=1
+                ans+=count(i+1,*nxt)
+            return ans
+        return count(0,0,0,0)
+
     def probability_next_can_play(self,move:Move):
-        ends=(move.new_left,move.new_right)
+        dist=self._response_distribution((move.new_left,move.new_right))
+        total=sum(dist)
+        if not total: return 0.0
         nxt=(self.turn+1)%4
         if nxt==0:
-            return float(any(ends[0] in tile_from_id(t) or ends[1] in tile_from_id(t) for t in self.hand if t!=move.tile))
-        total,fav=self._deal_counter(nxt,ends)
-        return fav/total if total else 0.0
+            return float(any(move.new_left in tile_from_id(t) or move.new_right in tile_from_id(t) for t in self.hand if t!=move.tile))
+        bit=1<<(nxt-1)
+        return sum(value for mask,value in enumerate(dist) if mask&bit)/total
 
     def recommend(self):
         moves=self.legal_moves()
         if not moves: return {"move":None,"reason":"No tienes una ficha legal.","candidates":[]}
         scored=[]
+        next_player=(self.turn+1)%4
+        partner=(self.turn+2)%4
         for m in moves:
-            p=self.probability_next_can_play(m); a,b=tile_from_id(m.tile)
-            flexibility=sum(1 for t in self.hand if t!=m.tile and (a in tile_from_id(t) or b in tile_from_id(t)))
-            penalty=0.015 if a==b else 0.0
-            score=(-p if self.turn%2==0 else p)+0.012*(a+b)-0.018*flexibility-penalty
-            scored.append({"tile":m.tile,"display":f"{a}-{b}","side":m.side,"prob_next_can_play":round(p,6),"score":round(score,6)})
-        scored.sort(key=lambda x:x["score"],reverse=True)
-        return {"move":scored[0],"reason":"Probabilidad combinatoria exacta condicionada por fichas conocidas y pases; desempate heurístico de control.","candidates":scored}
+            dist=self._response_distribution((m.new_left,m.new_right))
+            total=sum(dist)
+            if not total: raise ValueError("No existe ningún reparto compatible con la información registrada.")
+            own_can=any(m.new_left in tile_from_id(t) or m.new_right in tile_from_id(t) for t in self.hand if t!=m.tile)
+            first=[0,0,0,0]
+            blocked=0
+            for mask,count in enumerate(dist):
+                for offset in range(4):
+                    player=(next_player+offset)%4
+                    can=own_can if player==0 else bool(mask&(1<<(player-1)))
+                    if can:
+                        first[player]+=count
+                        break
+                else:
+                    blocked+=count
+            probabilities={str(p):first[p]/total for p in range(4)}
+            partner_probability=probabilities[str(partner)]
+            own_team_probability=probabilities["0"]+probabilities["2"]
+            rival_team_probability=probabilities["1"]+probabilities["3"]
+            team_edge=own_team_probability-rival_team_probability
+            a,b=tile_from_id(m.tile)
+            remaining=len(self.hand)-1
+            # Una salida inmediata gana la mano; de lo contrario, se desempata
+            # con control de extremos y descarga de tantos.
+            going_out=remaining==0
+            control=sum(1 for t in self.hand if t!=m.tile and
+                        (m.new_left in tile_from_id(t) or m.new_right in tile_from_id(t)))
+            score=(2.0 if going_out else team_edge+0.001*(a+b)+0.0001*control)
+            scored.append({
+                "tile":m.tile,"display":f"{a}-{b}","side":m.side,
+                "prob_next_can_play":round(probabilities[str(next_player)],8),
+                "prob_first_responder_by_player":{p:round(v,8) for p,v in probabilities.items()},
+                "prob_blocked":round(blocked/total,8),
+                "team_edge":round(team_edge,8),
+                "compatible_deals":total,
+                "score":round(score,8)
+            })
+        scored.sort(key=lambda x:(x["score"],x["team_edge"],-x["prob_next_can_play"]),reverse=True)
+        return {
+            "move":scored[0],
+            "reason":"Conteo combinatorio exacto de todos los repartos compatibles para determinar quién sería el primer jugador con respuesta; desempate por salida, tantos y control. No es todavía una búsqueda completa de toda la partida.",
+            "candidates":scored
+        }
 
     def sample_hidden_deal(self,seed:int|None=None):
-        rng=random.Random(seed); unknown=self.unknown_tiles(); caps=self.remaining_counts()[1:]
-        if len(unknown)!=sum(caps)+DEAD_SIZE: raise ValueError("Estado incompatible con el reparto cubano.")
-        for j,p in enumerate((1,2,3)):
-            if sum(1 for t in unknown if t not in self.forbidden[p])<caps[j]:
-                raise ValueError("No existe un reparto compatible con los pases registrados.")
-        pools={1:set(),2:set(),3:set(),4:set()}; remaining=caps[:]
-        order=unknown[:]; rng.shuffle(order)
-        def dfs(i):
-            if i==len(order): return all(x==0 for x in remaining)
-            t=order[i]; opts=[p for p in (1,2,3) if t not in self.forbidden[p] and remaining[p-1]>0]+[4]
-            rng.shuffle(opts)
-            for p in opts:
-                if p==4:
+        """Muestrea uniformemente entre todos los repartos compatibles.
+        A diferencia del DFS aleatorio anterior, cada reparto tiene la misma probabilidad.
+        """
+        rng=random.Random(seed)
+        unknown=self.unknown_tiles()
+        caps=tuple(self.remaining_counts()[1:])
+        if len(unknown)!=sum(caps)+DEAD_SIZE:
+            raise ValueError("Estado incompatible con el reparto cubano.")
+        eligible=[tuple(j for j,p in enumerate((1,2,3)) if t not in self.forbidden[p]) for t in unknown]
+        @lru_cache(maxsize=None)
+        def completions(i,c0,c1,c2):
+            counts=(c0,c1,c2)
+            if any(counts[j]>caps[j] for j in range(3)): return 0
+            left=len(unknown)-i; need=sum(caps)-sum(counts)
+            if need<0 or need>left: return 0
+            if i==len(unknown): return int(counts==caps)
+            ans=completions(i+1,c0,c1,c2)  # ficha fuera del reparto
+            for j in eligible[i]:
+                nxt=list(counts); nxt[j]+=1
+                ans+=completions(i+1,*nxt)
+            return ans
+
+        total=completions(0,0,0,0)
+        if not total: raise ValueError("No existe un reparto compatible con los pases registrados.")
+        pools={1:set(),2:set(),3:set(),4:set()}
+        counts=[0,0,0]
+        for i,t in enumerate(unknown):
+            choices=[(4,completions(i+1,*counts))]
+            for j,p in enumerate((1,2,3)):
+                if j in eligible[i] and counts[j]<caps[j]:
+                    nxt=counts[:]; nxt[j]+=1
+                    ways=completions(i+1,*nxt)
+                    if ways: choices.append((p,ways))
+            ticket=rng.randrange(sum(ways for _,ways in choices))
+            for p,ways in choices:
+                if ticket<ways:
                     pools[p].add(t)
-                    if dfs(i+1): return True
-                    pools[p].remove(t)
-                else:
-                    remaining[p-1]-=1; pools[p].add(t)
-                    if dfs(i+1): return True
-                    pools[p].remove(t); remaining[p-1]+=1
-            return False
-        if not dfs(0): raise ValueError("No existe un reparto compatible con los pases registrados.")
+                    if p!=4: counts[p-1]+=1
+                    break
+                ticket-=ways
         return pools
 
 def new_position(hand:Iterable[tuple[int,int]])->Position:
