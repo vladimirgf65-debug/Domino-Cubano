@@ -1,5 +1,3 @@
-import { tileFromId } from "./analysis";
-
 export type StoredGame = {
   hand: number[];
   left: number | null;
@@ -14,6 +12,12 @@ export type StoredGame = {
 };
 
 const VERSION = 1;
+
+function assertValidTile(tile: number): void {
+  if (!Number.isInteger(tile) || tile < 0 || tile > 99 || Math.floor(tile / 10) > tile % 10) {
+    throw new Error("Ficha inválida");
+  }
+}
 
 export function serializeGameState(state: StoredGame): string {
   return JSON.stringify({ version: VERSION, ...state });
@@ -39,7 +43,7 @@ export function parseGameState(raw: string): StoredGame | null {
     const known = [...value.hand, ...value.playedBy.flat()];
     const unique = new Set<number>();
     for (const tile of known) {
-      tileFromId(tile);
+      assertValidTile(tile);
       if (unique.has(tile)) return null;
       unique.add(tile);
     }
