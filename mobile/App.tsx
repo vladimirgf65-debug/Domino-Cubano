@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, TextInput,
 } from "react-native";
-import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRollouts } from "./src/analysis";
+import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRolloutsAsync } from "./src/analysis";
 
 const COLORS = {
   bg: "#071B16", panel: "#102A22", panel2: "#17372B", felt: "#0B3829",
@@ -51,12 +51,16 @@ export default function App() {
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
   const [rolloutResult, setRolloutResult] = useState<ReturnType<typeof recommendWithRollouts> | null>(null);
   const [simulationCount, setSimulationCount] = useState("100");
+  const [simulationRunning, setSimulationRunning] = useState(false);
+  const [simulationProgress, setSimulationProgress] = useState(0);
+  const simulationCancelRef = useRef(false);
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
   const currentLegal = legalMoves(hand, left, right);
 
   function resetDemo() {
+    simulationCancelRef.current = true;
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
@@ -83,6 +87,7 @@ export default function App() {
         return;
       }
     }
+    simulationCancelRef.current = true;
     const [a, b] = tileFromId(selected);
     const newLeft = left === null ? a : side === "L" ? (a === left ? b : a) : left;
     const newRight = right === null ? b : side === "R" ? (a === right ? b : a) : right;
@@ -107,6 +112,7 @@ export default function App() {
       Alert.alert("No puedes pasar", "Todavía tienes fichas legales en tu mano.");
       return;
     }
+    simulationCancelRef.current = true;
     const nextForbidden = forbidden.map(row => new Set(row));
     for (const tile of ALL_TILES) {
       const [a, b] = tileFromId(tile);
@@ -124,6 +130,7 @@ export default function App() {
       Alert.alert("La partida ya avanzó", "Solo puedes cambiar la apertura antes de registrar otra jugada o pase.");
       return;
     }
+    simulationCancelRef.current = true;
     const previousOpener = playedBy.findIndex(row => row.length > 0);
     const previousOpening = previousOpener >= 0 ? playedBy[previousOpener][0] : undefined;
     let nextHand = [...hand];
@@ -159,6 +166,7 @@ export default function App() {
       Alert.alert("La mano ya está en juego", "La edición de la mano solo se permite antes de que juegues tu primera ficha.");
       return;
     }
+    simulationCancelRef.current = true;
     if (hand.includes(tile)) {
       setHand(hand.filter(t => t !== tile));
     } else {
@@ -193,7 +201,11 @@ export default function App() {
     }
   }
 
-  function runSimulation() {
+  async function runSimulation() {
+    if (simulationRunning) {
+      simulationCancelRef.current = true;
+      return;
+    }
     if (turn !== 0) {
       Alert.alert("Espera tu turno", "La simulación compara jugadas cuando te corresponde jugar a ti.");
       return;
@@ -203,13 +215,22 @@ export default function App() {
       Alert.alert("Cantidad inválida", "Escribe un número entero mayor que cero.");
       return;
     }
+    simulationCancelRef.current = false;
+    setSimulationProgress(0);
+    setSimulationRunning(true);
     try {
       const exact = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
-      const analysis = recommendWithRollouts(hand, playedBy, forbidden, left, right, count);
       setResult(exact);
+      const analysis = await recommendWithRolloutsAsync(
+        hand, playedBy, forbidden, left, right, count, 20261218,
+        completed => setSimulationProgress(completed),
+        () => simulationCancelRef.current,
+      );
       setRolloutResult(analysis);
     } catch (error: any) {
       Alert.alert("No se pudo simular", error?.message ?? "Revisa la información registrada.");
+    } finally {
+      setSimulationRunning(false);
     }
   }
 
@@ -337,14 +358,19 @@ export default function App() {
               <TextInput
                 value={simulationCount}
                 onChangeText={setSimulationCount}
+                editable={!simulationRunning}
                 keyboardType="number-pad"
                 style={styles.simulationInput}
                 accessibilityLabel="Cantidad de partidas simuladas"
               />
             </View>
-            <Text style={styles.simulationHint}>Sin un tope fijo de cálculo. Más simulaciones pueden tardar más en el teléfono.</Text>
+            <Text style={styles.simulationHint}>
+              {simulationRunning
+                ? `Analizando: ${simulationProgress} / ${Number.parseInt(simulationCount, 10) || 0} partidas completadas`
+                : "Sin máximo artificial: el cálculo se hace por tandas y puedes detenerlo cuando quieras."}
+            </Text>
             <Pressable style={styles.simulationButton} onPress={runSimulation}>
-              <Text style={styles.simulationButtonText}>EVALUAR CON PARTIDAS SIMULADAS</Text>
+              <Text style={styles.simulationButtonText}>{simulationRunning ? "DETENER ANÁLISIS" : "EVALUAR CON PARTIDAS SIMULADAS"}</Text>
             </Pressable>
           </View>
           <View style={styles.actionRow}>
@@ -384,7 +410,7 @@ export default function App() {
               ))}
               {rolloutResult && (
                 <View style={styles.rolloutPanel}>
-                  <Text style={styles.rolloutTitle}>RESULTADO DE SIMULACIÓN · {rolloutResult.simulations} PARTIDAS</Text>
+                  <Text style={styles.rolloutTitle}>{rolloutResult.cancelled ? "ANÁLISIS DETENIDO" : "RESULTADO DE SIMULACIÓN"} · {rolloutResult.simulations} / {rolloutResult.requestedSimulations} PARTIDAS</Text>
                   {rolloutResult.candidates.slice(0, 5).map((item, index) => (
                     <View key={item.tile + item.side} style={styles.candidateRow}>
                       <Text style={styles.rank}>{index + 1}</Text>
