@@ -1,0 +1,1 @@
+# No requiere paquetes externos. Python 3.10+ y biblioteca estándar.
