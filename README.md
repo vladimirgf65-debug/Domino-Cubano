@@ -61,7 +61,7 @@ npm install
 npx expo start
 ```
 
-El código fuente no es todavía un APK. Para crear un APK instalable hay que ejecutar un build Android con EAS.
+El APK Android instalable se compila automáticamente con GitHub Actions y se publica en [GitHub Releases](https://github.com/vladimirgf65-debug/Domino-Cubano/releases). Descarga el archivo `app-debug.apk` de la versión más reciente. La compilación de prueba se firma con una clave de depuración; para actualizar encima de una instalación anterior habrá que desinstalar la versión anterior hasta configurar una clave de lanzamiento estable.
 
 ## Búsqueda exacta de finales
 
