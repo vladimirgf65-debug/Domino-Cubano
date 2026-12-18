@@ -49,7 +49,7 @@ def _moves(mask: int, left: int, right: int):
                 out.append(item)
                 seen.add(key)
     # Ordenar primero las salidas inmediatas y luego las fichas de más tantos.
-    out.sort(key=lambda m: (bool(mask), -(sum(tile_from_id(m[0]))), m[0]))
+    out.sort(key=lambda m: (-(sum(tile_from_id(m[0]))), m[0]))
     return out
 
 
