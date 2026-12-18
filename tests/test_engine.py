@@ -34,4 +34,37 @@ class EngineTests(unittest.TestCase):
         p.forbidden[1]=set(p.unknown_tiles())
         with self.assertRaises(ValueError): p.sample_hidden_deal(seed=1)
 
+    def test_exact_initial_hidden_deal_count(self):
+        import math
+        p=new_position([(9,9),(8,8),(7,7),(6,6),(5,5),(4,4),(3,3),(2,2),(1,1),(0,0)])
+        expected=math.factorial(45)//(math.factorial(10)**3*math.factorial(15))
+        self.assertEqual(p.count_hidden_deals(),expected)
+
+    def test_response_distribution_counts_every_compatible_deal(self):
+        p=new_position([(9,9),(8,8),(7,7),(6,6),(5,5),(4,4),(3,3),(2,2),(1,1),(0,0)])
+        p.left=9; p.right=6
+        dist=p._response_distribution((9,6))
+        self.assertEqual(sum(dist),p.count_hidden_deals())
+        self.assertEqual(len(dist),8)
+
+    def test_recommendation_probabilities_sum_with_blocked(self):
+        p=new_position([(9,9),(8,8),(7,7),(6,6),(5,5),(4,4),(3,3),(2,2),(1,1),(0,0)])
+        p.left=9; p.right=6
+        result=p.recommend()
+        self.assertTrue(result["candidates"])
+        best=result["move"]
+        first=sum(best["prob_first_responder_by_player"].values())
+        self.assertAlmostEqual(first+best["prob_blocked"],1.0,places=6)
+        self.assertEqual(best["compatible_deals"],p.count_hidden_deals())
+
+    def test_uniform_sampler_respects_pass_constraints_and_seed(self):
+        p=new_position([(9,9),(8,8),(7,7),(6,6),(5,5),(4,4),(3,3),(2,2),(1,1),(0,0)])
+        p.left=9; p.right=6; p.record_pass(1)
+        first=p.sample_hidden_deal(seed=1234)
+        second=p.sample_hidden_deal(seed=1234)
+        self.assertEqual(first,second)
+        self.assertEqual([len(first[x]) for x in (1,2,3)],[10,10,10])
+        self.assertEqual(len(first[4]),15)
+        self.assertTrue(all(t not in p.forbidden[1] for t in first[1]))
+
 if __name__=="__main__": unittest.main()
