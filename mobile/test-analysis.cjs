@@ -171,15 +171,33 @@ test("el minimax detecta una salida inmediata como victoria exacta", () => {
   assert(result.states >= 0);
 });
 
-test("el minimax evalúa un cierre por bloqueo según los tantos de las parejas", () => {
-  const hands = [
+test("en un bloqueo gana la pareja con menos tantos", () => {
+  const team02Lower = [
     [tileId(0, 0)],
     [tileId(1, 1)],
     [tileId(2, 2)],
     [tileId(3, 3)],
   ];
-  const result = solveKnownHandsEndgame(hands, 9, 8, 0);
-  assert.equal(result.value, -1);
+  const team02LowerResult = solveKnownHandsEndgame(team02Lower, 9, 8, 0);
+  assert.equal(team02LowerResult.value, 1);
+
+  const team13Lower = [
+    [tileId(4, 4)],
+    [tileId(0, 0)],
+    [tileId(5, 5)],
+    [tileId(1, 1)],
+  ];
+  const team13LowerResult = solveKnownHandsEndgame(team13Lower, 9, 8, 0);
+  assert.equal(team13LowerResult.value, -1);
+
+  const tiedPips = [
+    [tileId(0, 0)],
+    [tileId(0, 2)],
+    [tileId(2, 2)],
+    [tileId(1, 1)],
+  ];
+  const tiedResult = solveKnownHandsEndgame(tiedPips, 9, 8, 0);
+  assert.equal(tiedResult.value, 0);
 });
 
 test("el solucionador exacto limita el árbol a finales cortos", () => {
