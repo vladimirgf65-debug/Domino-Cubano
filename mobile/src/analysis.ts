@@ -15,6 +15,13 @@ export const ALL_TILES: number[] = Array.from({ length: 10 }, (_, a) =>
   Array.from({ length: 10 - a }, (_, offset) => a * 10 + a + offset),
 ).flat();
 const ALL_TILE_SET = new Set<number>(ALL_TILES);
+const TILES_BY_VALUE: number[][] = Array.from({ length: 10 }, (_, value) =>
+  ALL_TILES.filter(tile => Math.floor(tile / 10) === value || tile % 10 === value),
+);
+
+function hasNoTilesOfSuit(passed: Set<number>, value: number): boolean {
+  return TILES_BY_VALUE[value].every(tile => passed.has(tile));
+}
 
 function validateEnds(left: number | null, right: number | null): void {
   if ((left === null) !== (right === null)) {
@@ -62,11 +69,9 @@ export function firstPotentialResponder(
     if (!(passed instanceof Set)) {
       throw new Error("Los pases deben estar registrados como conjuntos de fichas.");
     }
-    const certainlyCannotPlay = passed.has(tileId(left, right)) &&
-      left === right;
-    const hasNoLeftOrRight = passed.has(left) && passed.has(right);
-    // A tile identifier is not a suit: use the explicit absence test below.
-    if (!certainlyCannotPlay && !hasNoLeftOrRight) return seat;
+    const certainlyCannotPlay =
+      hasNoTilesOfSuit(passed, left) && hasNoTilesOfSuit(passed, right);
+    if (!certainlyCannotPlay) return seat;
   }
   return null;
 }
