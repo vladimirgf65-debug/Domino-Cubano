@@ -65,7 +65,7 @@ jobs:
               marker = "repositories {"
               if marker not in source:
                   raise SystemExit("No se encontró repositories { en settings.gradle.kts")
-              source = source.replace(marker, marker + "\\n    gradlePluginPortal()", 1)
+              source = source.replace(marker, marker + "\n    gradlePluginPortal()", 1)
               settings.write_text(source)
           if "gradlePluginPortal()" not in settings.read_text():
               raise SystemExit("No se pudo habilitar Gradle Plugin Portal")
