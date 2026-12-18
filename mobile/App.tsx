@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, TextInput,
 } from "react-native";
-import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRolloutsAsync } from "./src/analysis";
+import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRolloutsAsync, EXACT_ENDGAME_THRESHOLD } from "./src/analysis";
 
 const COLORS = {
   bg: "#071B16", panel: "#102A22", panel2: "#17372B", felt: "#0B3829",
@@ -452,7 +452,7 @@ export default function App() {
             <Text style={styles.simulationHint}>
               {simulationRunning
                 ? `Analizando: ${simulationProgress} / ${Number(simulationCount.trim()) || 0} partidas completadas`
-                : "Sin máximo artificial: el cálculo se hace por tandas y puedes detenerlo cuando quieras."}
+                : "Puedes detener el cálculo cuando quieras. El tiempo y la memoria disponibles dependen de tu teléfono."}
             </Text>
             <Pressable style={styles.simulationButton} onPress={runSimulation}>
               <Text style={styles.simulationButtonText}>{simulationRunning ? "DETENER ANÁLISIS" : "EVALUAR CON PARTIDAS SIMULADAS"}</Text>
@@ -513,7 +513,7 @@ export default function App() {
                       <Text style={styles.candidatePercent}>{(item.winRate * 100).toFixed(1)}% gana</Text>
                     </View>
                   ))}
-                  <Text style={styles.analysisNote}>Estimación contra la política de simulación incorporada; no es una garantía de victoria.</Text>
+                  <Text style={styles.analysisNote}>La simulación usa una política heurística durante la partida y minimax exacto cuando quedan {EXACT_ENDGAME_THRESHOLD} fichas o menos en cada reparto completo muestreado. La comparación entre repartos ocultos sigue siendo una estimación, no una garantía de victoria.</Text>
                 </View>
               )}
             </View>
