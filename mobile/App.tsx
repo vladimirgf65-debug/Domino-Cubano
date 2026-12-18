@@ -109,6 +109,10 @@ export default function App() {
   }
 
   function runAnalysis() {
+    if (turn !== 0) {
+      Alert.alert("Espera tu turno", "El análisis recomienda jugadas cuando te corresponde jugar a ti.");
+      return;
+    }
     try {
       const analysis = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
       setResult(analysis);
@@ -214,7 +218,7 @@ export default function App() {
                 <View><Text style={styles.bestLabel}>PRIMERA OPCIÓN</Text><Text style={styles.bestTile}>{best.display}</Text></View>
                 <View style={styles.bestSide}><Text style={styles.bestSideLabel}>EXTREMO</Text><Text style={styles.bestSideValue}>{best.side === "L" ? "IZQUIERDA" : "DERECHA"}</Text></View>
               </View>
-              <Text style={styles.analysisNote}>Ventaja probabilística de tu pareja: {(best.teamEdge * 100).toFixed(1)} puntos</Text>
+              <Text style={styles.analysisNote}>Ventaja estimada de la pareja: {(best.teamEdge * 100).toFixed(1)} puntos · {best.compatibleDeals} repartos compatibles</Text>
               {result?.candidates.map((item, index) => (
                 <View key={item.tile + item.side} style={styles.candidateRow}>
                   <Text style={styles.rank}>{index + 1}</Text>
