@@ -402,7 +402,7 @@ export function recommendWithRollouts(
 ): RolloutAnalysis {
   if (simulations < 1 || !Number.isInteger(simulations)) throw new Error("Indica una cantidad positiva de simulaciones.");
   const moves = legalMoves(hand, left, right);
-  if (!moves.length) return { candidates: [], simulations: 0, seed };
+  if (!moves.length) return { candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false };
   const deals = sampleDeals(hand, playedBy, forbidden, simulations, seed);
   const candidates: RolloutCandidate[] = moves.map((move, moveIndex) => {
     let wins = 0, draws = 0, losses = 0;
@@ -427,7 +427,7 @@ export function recommendWithRollouts(
     };
   });
   candidates.sort((a, b) => b.expectedTeamValue - a.expectedTeamValue || b.winRate - a.winRate);
-  return { candidates, simulations, seed };
+  return { candidates, simulations, requestedSimulations: simulations, seed, cancelled: false };
 }
 
 
