@@ -52,6 +52,25 @@ jobs:
       - name: Generar proyecto Android nativo
         run: npx expo prebuild --platform android --no-install --non-interactive
 
+      - name: Habilitar Gradle Plugin Portal para React Native
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          settings = Path("node_modules/@react-native/gradle-plugin/settings.gradle.kts")
+          if not settings.is_file():
+              raise SystemExit(f"No existe el archivo esperado: {settings}")
+          source = settings.read_text()
+          if "gradlePluginPortal()" not in source:
+              marker = "repositories {"
+              if marker not in source:
+                  raise SystemExit("No se encontró repositories { en settings.gradle.kts")
+              source = source.replace(marker, marker + "\\n    gradlePluginPortal()", 1)
+              settings.write_text(source)
+          if "gradlePluginPortal()" not in settings.read_text():
+              raise SystemExit("No se pudo habilitar Gradle Plugin Portal")
+          print("Gradle Plugin Portal habilitado para resolver foojay-resolver-convention.")
+
       - name: Generar APK separados por arquitectura
         run: |
           python3 - <<'PY'
