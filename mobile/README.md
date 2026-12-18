@@ -20,7 +20,7 @@ En cada versión se publican APK por arquitectura:
 
 Para el Galaxy Note 9 usa **`app-arm64-v8a-debug.apk`**. En Android 10, abre el archivo descargado y confirma la instalación. Si Android lo solicita, permite instalar aplicaciones desde el navegador o gestor de archivos utilizado.
 
-La aplicación está construida con Expo SDK 58, cuyo requisito de sistema operativo Android es Android 7 o posterior. Android 10 está dentro de ese rango. La arquitectura del APK también debe coincidir con la del dispositivo.
+La aplicación se construye con Expo SDK 58, cuyo requisito de sistema operativo Android es Android 7 o posterior. Android 10 está dentro de ese rango. La arquitectura del APK también debe coincidir con la del dispositivo.
 
 ## Firma y actualizaciones
 
@@ -50,23 +50,30 @@ cd android
 
 ## Qué calcula
 
-- **Análisis combinatorio exacto:** cuenta repartos compatibles con las fichas conocidas y restricciones de pases; calcula quién podría responder primero y los casos de bloqueo para cada jugada.
-- **Simulación de partidas:** muestrea repartos compatibles y juega cada escenario hasta que alguien se queda sin fichas o se bloquea la mesa. La política base de los cuatro asientos es una heurística, no una estrategia perfecta.
+- **Análisis combinatorio exacto:** cuenta los repartos que concuerdan con las fichas conocidas y las restricciones de los pases. Para cada jugada estima exactamente quién podría ser el primer jugador que todavía tenga respuesta, considerando lo que los pases públicos permiten descartar.
+- **Muestreo uniforme:** las simulaciones generan repartos ocultos compatibles con la información introducida. Cada reparto compatible tiene la misma probabilidad.
+- **Estrategia de pareja:** los jugadores simulados aprovechan la mano propia y los pases públicos para valorar quién podría responder después. No consultan las manos ocultas reales de otros asientos.
+- **Finales cortos:** cuando un reparto simulado llega a diez fichas sin jugar o menos, la continuación se resuelve con minimax exacto y poda alfa-beta. El valor terminal considera salida de un jugador o bloqueo por cuatro pases y suma de tantos por parejas.
 - La cantidad de simulaciones se introduce en pantalla. El motor procesa las partidas por tandas, muestra el progreso y permite detener el cálculo. El tiempo y la memoria del móvil son límites físicos; empieza con 100 o 500.
 
-El resultado Monte Carlo es una estimación contra la política de simulación incorporada. No constituye una garantía de victoria ni equivale a resolver todas las decisiones posibles con información oculta.
+## Qué significa “exacto” y qué sigue siendo una estimación
 
-## Compatibilidad de reglas
+El conteo combinatorio de repartos compatibles y la solución minimax de cada final muestreado son exactos para sus respectivos datos. **La elección global durante una partida real sigue siendo una estimación**, porque no se conocen las manos ocultas: los resultados de muchas distribuciones simuladas no revelan cuál es la distribución real. Además, la política heurística usada antes del umbral de final no es perfecta.
+
+Por eso la app no puede garantizar que nunca pierdas. Su objetivo es recomendar jugadas con mejor fundamento estadístico y resolver exactamente las continuaciones de los finales pequeños dentro de cada reparto hipotético.
+
+## Reglas y controles de la partida
 
 - Dominó doble-nueve: 55 fichas.
 - Cuatro jugadores por parejas: asientos 0 y 2 contra 1 y 3.
 - Diez fichas iniciales por jugador.
 - Quince fichas quedan fuera del reparto.
 - No se roba.
+- Permite registrar aperturas, jugadas y pases, editar la mano antes de jugar y deshacer las últimas jugadas o pases.
+- La validación detecta identificadores de fichas no válidos, duplicados, extremos incorrectos, manos que no suman diez y pases incompatibles con las fichas que aún conserva el usuario.
 
-## Limitaciones del análisis
+## Límites del análisis
 
-- Los datos de la partida deben registrarse correctamente: mano, apertura, orden de jugadas, extremo usado y pases.
-- El conteo de repartos y las probabilidades de primera respuesta son exactos con respecto a la información introducida.
-- La clasificación de jugadas todavía usa criterios de iniciativa y simulación heurística; no es una solución perfecta del árbol de información imperfecta.
-- El solucionador minimax exacto de `../search.py` solo corresponde a posiciones donde las cuatro manos son conocidas. No debe usarse como si las manos ocultas se conocieran en una partida real.
+- Los resultados dependen de que se registren correctamente la mano, el jugador de apertura, el orden de las jugadas, el extremo usado y los pases.
+- El minimax móvil solo se activa en finales de hasta diez fichas restantes dentro de cada reparto completo muestreado. No se usa para fingir que las manos ocultas de la partida real son conocidas.
+- El resultado agregado sobre repartos ocultos no es una estrategia perfecta ni una garantía de victoria.
