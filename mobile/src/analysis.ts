@@ -407,6 +407,147 @@ function handPips(hand: Set<number>): number {
   return total;
 }
 
+export const EXACT_ENDGAME_THRESHOLD = 10;
+
+export type ExactEndgameResult = {
+  value: -1 | 0 | 1;
+  nodes: number;
+  states: number;
+};
+
+/**
+ * Resuelve con minimax y poda alfa-beta un reparto completo conocido.
+ * Solo se admite un máximo de EXACT_ENDGAME_THRESHOLD fichas en total:
+ * este solver está pensado para finales, no para el árbol completo inicial.
+ * El valor es para el equipo 0-2: +1 gana, 0 bloquea empatado, -1 pierde.
+ */
+export function solveKnownHandsEndgame(
+  knownHands: number[][],
+  left: number,
+  right: number,
+  turn = 0,
+  consecutivePasses = 0,
+): ExactEndgameResult {
+  if (!Array.isArray(knownHands) || knownHands.length !== 4) {
+    throw new Error("El final necesita las cuatro manos completas.");
+  }
+  validateEnds(left, right);
+  if (left === null || right === null) throw new Error("El final debe tener los dos extremos definidos.");
+  if (!Number.isInteger(turn) || turn < 0 || turn > 3) {
+    throw new Error("El turno debe ser uno de los cuatro asientos.");
+  }
+  if (!Number.isInteger(consecutivePasses) || consecutivePasses < 0 || consecutivePasses > 4) {
+    throw new Error("La cantidad de pases consecutivos debe estar entre cero y cuatro.");
+  }
+
+  const seen = new Set<number>();
+  const initialHands = knownHands.map(hand => {
+    if (!Array.isArray(hand) || hand.length > 10) {
+      throw new Error("Cada mano debe ser una lista válida de hasta diez fichas.");
+    }
+    const normalized = new Set<number>();
+    for (const tile of hand) {
+      tileFromId(tile);
+      if (seen.has(tile)) throw new Error("Una ficha aparece en más de una mano.");
+      seen.add(tile);
+      normalized.add(tile);
+    }
+    return normalized;
+  });
+  const totalTiles = initialHands.reduce((sum, hand) => sum + hand.size, 0);
+  if (totalTiles > EXACT_ENDGAME_THRESHOLD) {
+    throw new Error(`El minimax exacto está reservado para finales de hasta ${EXACT_ENDGAME_THRESHOLD} fichas.`);
+  }
+
+  let nodes = 0;
+  const memo = new Map<string, number>();
+
+  function blockedValue(hands: Set<number>[]): -1 | 0 | 1 {
+    const team02 = handPips(hands[0]) + handPips(hands[2]);
+    const team13 = handPips(hands[1]) + handPips(hands[3]);
+    return team02 > team13 ? 1 : team02 < team13 ? -1 : 0;
+  }
+
+  function stateKey(
+    hands: Set<number>[],
+    l: number,
+    r: number,
+    player: number,
+    passes: number,
+  ): string {
+    const handsKey = hands.map(hand => [...hand].sort((a, b) => a - b).join(",")).join("|");
+    return `${handsKey};${l};${r};${player};${passes}`;
+  }
+
+  function search(
+    hands: Set<number>[],
+    l: number,
+    r: number,
+    player: number,
+    passes: number,
+    alpha: number,
+    beta: number,
+  ): number {
+    nodes++;
+
+    const emptySeat = hands.findIndex(hand => hand.size === 0);
+    if (emptySeat >= 0) return emptySeat % 2 === 0 ? 1 : -1;
+    if (passes >= 4) return blockedValue(hands);
+
+    const originalAlpha = alpha;
+    const originalBeta = beta;
+    const key = stateKey(hands, l, r, player, passes);
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+
+    const moves = legalMoves([...hands[player]], l, r);
+    let value: number;
+
+    if (moves.length === 0) {
+      value = search(hands, l, r, (player + 1) % 4, passes + 1, alpha, beta);
+    } else {
+      const maximizing = player % 2 === 0;
+      value = maximizing ? -2 : 2;
+      for (const move of moves) {
+        const nextHands = hands.slice();
+        const nextHand = new Set(hands[player]);
+        nextHand.delete(move.tile);
+        nextHands[player] = nextHand;
+
+        const candidate = search(
+          nextHands,
+          move.newLeft,
+          move.newRight,
+          (player + 1) % 4,
+          0,
+          alpha,
+          beta,
+        );
+        if (maximizing) {
+          value = Math.max(value, candidate);
+          alpha = Math.max(alpha, value);
+        } else {
+          value = Math.min(value, candidate);
+          beta = Math.min(beta, value);
+        }
+        if (alpha >= beta) break;
+      }
+    }
+
+    // Guardar solo valores exactos dentro de la ventana de búsqueda.
+    // Los nodos que cortaron alfa-beta quedan como límites, no como exactos.
+    if (value > originalAlpha && value < originalBeta) memo.set(key, value);
+    return value;
+  }
+
+  const value = search(initialHands, left, right, turn, consecutivePasses, -2, 2);
+  return {
+    value: value as -1 | 0 | 1,
+    nodes,
+    states: memo.size,
+  };
+}
+
 function rolloutPick(
   hand: Set<number>,
   moves: Move[],
@@ -468,6 +609,16 @@ function simulateDeal(
   const random = seededRandom(seed);
 
   while (true) {
+    const remainingTiles = hands.reduce((sum, currentHand) => sum + currentHand.size, 0);
+    if (remainingTiles <= EXACT_ENDGAME_THRESHOLD) {
+      return solveKnownHandsEndgame(
+        hands.map(currentHand => [...currentHand]),
+        left,
+        right,
+        player,
+        passes,
+      ).value;
+    }
     const moves = legalMoves([...hands[player]], left, right);
     if (moves.length === 0) {
       for (const tile of ALL_TILES) {
