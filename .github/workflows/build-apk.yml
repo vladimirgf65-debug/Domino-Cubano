@@ -49,6 +49,31 @@ jobs:
       - name: Instalar dependencias JavaScript
         run: npm install --no-audit --no-fund
 
+      - name: Preparar conversor de iconos SVG
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+
+      - name: Generar iconos PNG de Android
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          rsvg-convert -w 1024 -h 1024 -o assets/icon.png assets/icon.svg
+          rsvg-convert -w 1024 -h 1024 -o assets/adaptive-icon-foreground.png assets/adaptive-icon-foreground.svg
+          file assets/icon.png assets/adaptive-icon-foreground.png
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          for name in ("assets/icon.png", "assets/adaptive-icon-foreground.png"):
+              data = Path(name).read_bytes()
+              if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+                  raise SystemExit(f"Icono PNG inválido: {name}")
+              width, height = struct.unpack(">II", data[16:24])
+              if (width, height) != (1024, 1024):
+                  raise SystemExit(f"Dimensiones incorrectas en {name}: {width}x{height}")
+              print(f"ICONO VERIFICADO: {name} ({width}x{height})")
+          PY
+
       - name: Generar proyecto Android nativo
         run: npx expo prebuild --platform android --no-install --non-interactive
 
@@ -113,6 +138,10 @@ jobs:
           APK_DIR="android/app/build/outputs/apk/release"
           test -s "$APK_DIR/app-arm64-v8a-release.apk"
           test -s "$APK_DIR/app-universal-release.apk"
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          echo "ICONO ANDROID VERIFICADO: icono normal y adaptativo generados"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           for apk in "$APK_DIR"/*.apk; do
