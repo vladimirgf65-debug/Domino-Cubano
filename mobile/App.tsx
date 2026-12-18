@@ -105,7 +105,7 @@ export default function App() {
     setForbidden(nextForbidden);
     setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
-    setSelected(null); setResult(null);
+    setSelected(null); setPickerOpen(false); setResult(null);
   }
 
   function runAnalysis() {
