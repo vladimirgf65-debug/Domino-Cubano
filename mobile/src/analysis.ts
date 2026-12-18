@@ -27,6 +27,50 @@ function validateEnds(left: number | null, right: number | null): void {
   }
 }
 
+/**
+ * Estima el primer asiento que todavía podría responder usando solo los pases
+ * públicos y la mano conocida del jugador que acaba de mover. Nunca inspecciona
+ * las manos ocultas de los otros tres asientos.
+ */
+export function firstPotentialResponder(
+  currentPlayer: number,
+  left: number,
+  right: number,
+  forbidden: Set<number>[],
+  ownHand: number[],
+): number | null {
+  if (!Number.isInteger(currentPlayer) || currentPlayer < 0 || currentPlayer > 3) {
+    throw new Error("El turno debe ser uno de los cuatro asientos.");
+  }
+  validateEnds(left, right);
+  if (left === null || right === null || forbidden.length !== 4) {
+    throw new Error("Se necesitan una mesa abierta y cuatro registros de pases.");
+  }
+
+  for (const tile of ownHand) tileFromId(tile);
+  for (let offset = 1; offset <= 4; offset++) {
+    const seat = (currentPlayer + offset) % 4;
+    if (seat === currentPlayer) {
+      const canContinue = ownHand.some(tile => {
+        const [a, b] = tileFromId(tile);
+        return a === left || b === left || a === right || b === right;
+      });
+      if (canContinue) return seat;
+      continue;
+    }
+    const passed = forbidden[seat];
+    if (!(passed instanceof Set)) {
+      throw new Error("Los pases deben estar registrados como conjuntos de fichas.");
+    }
+    const certainlyCannotPlay = passed.has(tileId(left, right)) &&
+      left === right;
+    const hasNoLeftOrRight = passed.has(left) && passed.has(right);
+    // A tile identifier is not a suit: use the explicit absence test below.
+    if (!certainlyCannotPlay && !hasNoLeftOrRight) return seat;
+  }
+  return null;
+}
+
 export function tileId(x: number, y: number): number {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y > 9 || x > 9 || y < 0) {
     throw new Error("Los valores de una ficha deben estar entre 0 y 9.");
@@ -358,20 +402,39 @@ function handPips(hand: Set<number>): number {
   return total;
 }
 
-function rolloutPick(hand: Set<number>, moves: Move[], player: number, random: () => number): Move {
+function rolloutPick(
+  hand: Set<number>,
+  moves: Move[],
+  player: number,
+  publicForbidden: Set<number>[],
+  random: () => number,
+): Move {
   const ranked = moves.map(move => {
     const remaining = new Set(hand);
     remaining.delete(move.tile);
     const [a, b] = tileFromId(move.tile);
-    const flexibility = [...remaining].filter(tile => {
+    const remainingTiles = [...remaining];
+    const leftOptions = remainingTiles.filter(tile => {
       const [x, y] = tileFromId(tile);
-      return x === move.newLeft || y === move.newLeft || x === move.newRight || y === move.newRight;
-    }).length;
-    return { move, score: 0.25 * (a + b) + flexibility };
+      return x === move.newLeft || y === move.newLeft;
+    });
+    const rightOptions = remainingTiles.filter(tile => {
+      const [x, y] = tileFromId(tile);
+      return x === move.newRight || y === move.newRight;
+    });
+    const flexibility = new Set([...leftOptions, ...rightOptions]).size;
+    const strongestSuit = Math.max(leftOptions.length, rightOptions.length);
+    const firstPossible = firstPotentialResponder(
+      player, move.newLeft, move.newRight, publicForbidden, remainingTiles,
+    );
+    const partnerTempo = firstPossible === null
+      ? 0
+      : firstPossible % 2 === player % 2 ? 1 : -1;
+    const score = 0.25 * (a + b) + flexibility + 0.25 * strongestSuit + 0.75 * partnerTempo;
+    return { move, score };
   });
-  // Todos los jugadores intentan jugar bien para su propio equipo:
-  // descargar tantos y conservar conexiones. El resultado terminal determina
-  // qué equipo gana; invertir esta heurística para los rivales los hacía jugar mal.
+  // Todos los jugadores maximizan su propia utilidad. La evaluación del final
+  // de partida determina si gana la pareja 0-2 o la pareja 1-3.
   const target = Math.max(...ranked.map(item => item.score));
   const ties = ranked.filter(item => Math.abs(item.score - target) < 1e-12);
   return ties[Math.floor(random() * ties.length)].move;
@@ -415,7 +478,7 @@ function simulateDeal(
       player = (player + 1) % 4;
       continue;
     }
-    const chosen = rolloutPick(hands[player], moves, player, random);
+    const chosen = rolloutPick(hands[player], moves, player, publicForbidden, random);
     hands[player].delete(chosen.tile);
     left = chosen.newLeft;
     right = chosen.newRight;
