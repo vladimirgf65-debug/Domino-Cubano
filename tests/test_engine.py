@@ -148,6 +148,19 @@ class MonteCarloTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.recommend_monte_carlo(simulations=1,seed=1)
 
+    def test_rival_simulation_uses_competent_pip_shedding_policy(self):
+        from domino_cubano import Move
+        hand={tile_id(1,9),tile_id(1,1)}
+        moves=[
+            Move(tile_id(1,9),"L",9,9),
+            Move(tile_id(1,1),"L",1,9),
+        ]
+        for player in (1,3):
+            chosen=__import__("domino_cubano").Position._rollout_choose(
+                hand,moves,player,__import__("random").Random(1)
+            )
+            self.assertEqual(chosen.tile,tile_id(1,9))
+
 
 if __name__ == "__main__":
     unittest.main()
