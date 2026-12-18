@@ -291,6 +291,9 @@ export type RolloutAnalysis = {
   requestedSimulations: number;
   seed: number;
   cancelled: boolean;
+  exactEndgameRollouts: number;
+  totalRollouts: number;
+  endgameThreshold: number;
 };
 
 function seededRandom(seed: number): () => number {
@@ -592,7 +595,7 @@ function simulateDeal(
   forbidden: Set<number>[],
   rootMove: Move,
   seed: number,
-): number {
+): { value: -1 | 0 | 1; usedExactEndgame: boolean } {
   const hands = [
     new Set(startingHand),
     new Set(deal[0]),
@@ -600,7 +603,7 @@ function simulateDeal(
     new Set(deal[2]),
   ];
   hands[0].delete(rootMove.tile);
-  if (hands[0].size === 0) return 1;
+  if (hands[0].size === 0) return { value: 1, usedExactEndgame: false };
   let left = rootMove.newLeft;
   let right = rootMove.newRight;
   let player = 1;
@@ -611,13 +614,14 @@ function simulateDeal(
   while (true) {
     const remainingTiles = hands.reduce((sum, currentHand) => sum + currentHand.size, 0);
     if (remainingTiles <= EXACT_ENDGAME_THRESHOLD) {
-      return solveKnownHandsEndgame(
+      const exact = solveKnownHandsEndgame(
         hands.map(currentHand => [...currentHand]),
         left,
         right,
         player,
         passes,
-      ).value;
+      );
+      return { value: exact.value, usedExactEndgame: true };
     }
     const moves = legalMoves([...hands[player]], left, right);
     if (moves.length === 0) {
@@ -629,7 +633,7 @@ function simulateDeal(
       if (passes === 4) {
         const team02 = handPips(hands[0]) + handPips(hands[2]);
         const team13 = handPips(hands[1]) + handPips(hands[3]);
-        return team13 > team02 ? 1 : team13 < team02 ? -1 : 0;
+        return { value: team13 > team02 ? 1 : team13 < team02 ? -1 : 0, usedExactEndgame: false };
       }
       player = (player + 1) % 4;
       continue;
@@ -639,7 +643,7 @@ function simulateDeal(
     left = chosen.newLeft;
     right = chosen.newRight;
     passes = 0;
-    if (hands[player].size === 0) return player % 2 === 0 ? 1 : -1;
+    if (hands[player].size === 0) return { value: player % 2 === 0 ? 1 : -1, usedExactEndgame: false };
     player = (player + 1) % 4;
   }
 }
@@ -655,14 +659,19 @@ export function recommendWithRollouts(
 ): RolloutAnalysis {
   if (simulations < 1 || !Number.isInteger(simulations)) throw new Error("Indica una cantidad positiva de simulaciones.");
   const moves = legalMoves(hand, left, right);
-  if (!moves.length) return { candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false };
+  if (!moves.length) return {
+    candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false,
+    exactEndgameRollouts: 0, totalRollouts: 0, endgameThreshold: EXACT_ENDGAME_THRESHOLD,
+  };
   const deals = sampleDeals(hand, playedBy, forbidden, simulations, seed);
+  let exactEndgameRollouts = 0;
   const candidates: RolloutCandidate[] = moves.map((move, moveIndex) => {
     let wins = 0, draws = 0, losses = 0;
     deals.forEach((deal, index) => {
       const outcome = simulateDeal(hand, deal, forbidden, move, seed + index * 1000003 + moveIndex * 9176);
-      if (outcome === 1) wins++;
-      else if (outcome === 0) draws++;
+      if (outcome.usedExactEndgame) exactEndgameRollouts++;
+      if (outcome.value === 1) wins++;
+      else if (outcome.value === 0) draws++;
       else losses++;
     });
     const p = (wins + 0.5 * draws) / simulations;
@@ -680,7 +689,16 @@ export function recommendWithRollouts(
     };
   });
   candidates.sort((a, b) => b.expectedTeamValue - a.expectedTeamValue || b.winRate - a.winRate);
-  return { candidates, simulations, requestedSimulations: simulations, seed, cancelled: false };
+  return {
+    candidates,
+    simulations,
+    requestedSimulations: simulations,
+    seed,
+    cancelled: false,
+    exactEndgameRollouts,
+    totalRollouts: simulations * moves.length,
+    endgameThreshold: EXACT_ENDGAME_THRESHOLD,
+  };
 }
 
 
@@ -700,13 +718,17 @@ export async function recommendWithRolloutsAsync(
   }
   const moves = legalMoves(hand, left, right);
   if (!moves.length) {
-    return { candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false };
+    return {
+      candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false,
+      exactEndgameRollouts: 0, totalRollouts: 0, endgameThreshold: EXACT_ENDGAME_THRESHOLD,
+    };
   }
 
   // Una misma tabla DP y una misma secuencia de repartos sirven para todas las candidatas.
   const nextDeal = createDealSampler(hand, playedBy, forbidden, seed);
   const counts = moves.map(() => ({ wins: 0, draws: 0, losses: 0 }));
   let completed = 0;
+  let exactEndgameRollouts = 0;
 
   for (let index = 0; index < simulations; index++) {
     if (shouldCancel?.()) break;
@@ -716,8 +738,9 @@ export async function recommendWithRolloutsAsync(
         hand, deal, forbidden, moves[moveIndex],
         seed + index * 1000003 + moveIndex * 9176,
       );
-      if (outcome === 1) counts[moveIndex].wins++;
-      else if (outcome === 0) counts[moveIndex].draws++;
+      if (outcome.usedExactEndgame) exactEndgameRollouts++;
+      if (outcome.value === 1) counts[moveIndex].wins++;
+      else if (outcome.value === 0) counts[moveIndex].draws++;
       else counts[moveIndex].losses++;
     }
     completed = index + 1;
@@ -753,5 +776,8 @@ export async function recommendWithRolloutsAsync(
     requestedSimulations: simulations,
     seed,
     cancelled: completed < simulations,
+    exactEndgameRollouts,
+    totalRollouts: completed * moves.length,
+    endgameThreshold: EXACT_ENDGAME_THRESHOLD,
   };
 }
