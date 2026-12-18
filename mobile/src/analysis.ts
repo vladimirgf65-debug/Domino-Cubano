@@ -191,3 +191,227 @@ export function analyzeMoves(
   const totalDeals = cache.size ? [...cache.values()][0].reduce((sum, n) => sum + n, 0n).toString() : "0";
   return { candidates, totalDeals };
 }
+
+
+export type RolloutCandidate = {
+  tile: number;
+  display: string;
+  side: "L" | "R";
+  winRate: number;
+  drawRate: number;
+  lossRate: number;
+  expectedTeamValue: number;
+  confidence95: [number, number];
+};
+export type RolloutAnalysis = { candidates: RolloutCandidate[]; simulations: number; seed: number };
+
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  if (state === 0) state = 0x9e3779b9;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 0x100000000;
+  };
+}
+
+function randomBelow(limit: bigint, random: () => number): bigint {
+  if (limit <= 1n) return 0n;
+  const bits = limit.toString(2).length;
+  const chunks = Math.ceil(bits / 32);
+  const mask = (1n << BigInt(bits)) - 1n;
+  while (true) {
+    let value = 0n;
+    for (let i = 0; i < chunks; i++) {
+      const word = BigInt(Math.floor(random() * 0x100000000));
+      value = (value << 32n) | word;
+    }
+    value &= mask;
+    if (value < limit) return value;
+  }
+}
+
+function sampleDeals(
+  hand: number[],
+  playedBy: number[][],
+  forbidden: Set<number>[],
+  simulations: number,
+  seed: number,
+): [number[], number[], number[]][] {
+  const seen = new Set<number>(hand);
+  for (const row of playedBy) for (const tile of row) seen.add(tile);
+  const unknown = ALL_TILES.filter(tile => !seen.has(tile));
+  const caps: [number, number, number] = [
+    10 - playedBy[1].length, 10 - playedBy[2].length, 10 - playedBy[3].length,
+  ];
+  if (caps.some(n => n < 0) || unknown.length !== caps[0] + caps[1] + caps[2] + 15) {
+    throw new Error("Los datos no cuadran con diez fichas iniciales y quince fichas fuera del reparto.");
+  }
+  const eligible = unknown.map(tile => [0, 1, 2].filter(j => !forbidden[j + 1]?.has(tile)));
+  const memo = new Map<string, bigint>();
+  function completions(i: number, c0: number, c1: number, c2: number): bigint {
+    if (c0 > caps[0] || c1 > caps[1] || c2 > caps[2]) return 0n;
+    const left = unknown.length - i;
+    const needed = caps[0] + caps[1] + caps[2] - c0 - c1 - c2;
+    if (needed < 0 || needed > left) return 0n;
+    if (i === unknown.length) return c0 === caps[0] && c1 === caps[1] && c2 === caps[2] ? 1n : 0n;
+    const key = `${i},${c0},${c1},${c2}`;
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+    let total = completions(i + 1, c0, c1, c2);
+    for (const j of eligible[i]) {
+      const next = [c0, c1, c2];
+      next[j] += 1;
+      total += completions(i + 1, next[0], next[1], next[2]);
+    }
+    memo.set(key, total);
+    return total;
+  }
+  if (completions(0, 0, 0, 0) === 0n) throw new Error("No existe un reparto compatible con los pases registrados.");
+
+  const random = seededRandom(seed);
+  const output: [number[], number[], number[]][] = [];
+  for (let sample = 0; sample < simulations; sample++) {
+    const pools: [number[], number[], number[], number[]] = [[], [], [], []];
+    const counts: [number, number, number] = [0, 0, 0];
+    for (let i = 0; i < unknown.length; i++) {
+      const choices: { target: number; ways: bigint }[] = [
+        { target: 3, ways: completions(i + 1, counts[0], counts[1], counts[2]) },
+      ];
+      for (const j of eligible[i]) {
+        if (counts[j] >= caps[j]) continue;
+        const next = [...counts] as [number, number, number];
+        next[j] += 1;
+        const ways = completions(i + 1, next[0], next[1], next[2]);
+        if (ways > 0n) choices.push({ target: j, ways });
+      }
+      const total = choices.reduce((sum, c) => sum + c.ways, 0n);
+      let ticket = randomBelow(total, random);
+      for (const choice of choices) {
+        if (ticket < choice.ways) {
+          pools[choice.target].push(unknown[i]);
+          if (choice.target < 3) counts[choice.target] += 1;
+          break;
+        }
+        ticket -= choice.ways;
+      }
+    }
+    output.push([pools[0], pools[1], pools[2]]);
+  }
+  return output;
+}
+
+function handPips(hand: Set<number>): number {
+  let total = 0;
+  for (const tile of hand) {
+    const [a, b] = tileFromId(tile);
+    total += a + b;
+  }
+  return total;
+}
+
+function rolloutPick(hand: Set<number>, moves: Move[], player: number, random: () => number): Move {
+  const ranked = moves.map(move => {
+    const remaining = new Set(hand);
+    remaining.delete(move.tile);
+    const [a, b] = tileFromId(move.tile);
+    const flexibility = [...remaining].filter(tile => {
+      const [x, y] = tileFromId(tile);
+      return x === move.newLeft || y === move.newLeft || x === move.newRight || y === move.newRight;
+    }).length;
+    return { move, score: 0.25 * (a + b) + flexibility };
+  });
+  const target = player % 2 === 0
+    ? Math.max(...ranked.map(item => item.score))
+    : Math.min(...ranked.map(item => item.score));
+  const ties = ranked.filter(item => Math.abs(item.score - target) < 1e-12);
+  return ties[Math.floor(random() * ties.length)].move;
+}
+
+function simulateDeal(
+  startingHand: number[],
+  deal: [number[], number[], number[]],
+  forbidden: Set<number>[],
+  rootMove: Move,
+  seed: number,
+): number {
+  const hands = [
+    new Set(startingHand),
+    new Set(deal[0]),
+    new Set(deal[1]),
+    new Set(deal[2]),
+  ];
+  hands[0].delete(rootMove.tile);
+  if (hands[0].size === 0) return 1;
+  let left = rootMove.newLeft;
+  let right = rootMove.newRight;
+  let player = 1;
+  let passes = 0;
+  const publicForbidden = forbidden.map(row => new Set(row));
+  const random = seededRandom(seed);
+
+  while (true) {
+    const moves = legalMoves([...hands[player]], left, right);
+    if (moves.length === 0) {
+      for (const tile of ALL_TILES) {
+        const [a, b] = tileFromId(tile);
+        if (a === left || b === left || a === right || b === right) publicForbidden[player].add(tile);
+      }
+      passes += 1;
+      if (passes === 4) {
+        const team02 = handPips(hands[0]) + handPips(hands[2]);
+        const team13 = handPips(hands[1]) + handPips(hands[3]);
+        return team13 > team02 ? 1 : team13 < team02 ? -1 : 0;
+      }
+      player = (player + 1) % 4;
+      continue;
+    }
+    const chosen = rolloutPick(hands[player], moves, player, random);
+    hands[player].delete(chosen.tile);
+    left = chosen.newLeft;
+    right = chosen.newRight;
+    passes = 0;
+    if (hands[player].size === 0) return player % 2 === 0 ? 1 : -1;
+    player = (player + 1) % 4;
+  }
+}
+
+export function recommendWithRollouts(
+  hand: number[],
+  playedBy: number[][],
+  forbidden: Set<number>[],
+  left: number | null,
+  right: number | null,
+  simulations = 100,
+  seed = 20261218,
+): RolloutAnalysis {
+  if (simulations < 1 || !Number.isInteger(simulations)) throw new Error("Indica una cantidad positiva de simulaciones.");
+  const moves = legalMoves(hand, left, right);
+  if (!moves.length) return { candidates: [], simulations: 0, seed };
+  const deals = sampleDeals(hand, playedBy, forbidden, simulations, seed);
+  const candidates: RolloutCandidate[] = moves.map((move, moveIndex) => {
+    let wins = 0, draws = 0, losses = 0;
+    deals.forEach((deal, index) => {
+      const outcome = simulateDeal(hand, deal, forbidden, move, seed + index * 1000003 + moveIndex * 9176);
+      if (outcome === 1) wins++;
+      else if (outcome === 0) draws++;
+      else losses++;
+    });
+    const p = (wins + 0.5 * draws) / simulations;
+    const margin = 1.96 * Math.sqrt((p * (1 - p)) / simulations);
+    const [a, b] = tileFromId(move.tile);
+    return {
+      tile: move.tile,
+      display: `${a}–${b}`,
+      side: move.side,
+      winRate: wins / simulations,
+      drawRate: draws / simulations,
+      lossRate: losses / simulations,
+      expectedTeamValue: (wins - losses) / simulations,
+      confidence95: [Math.max(0, p - margin), Math.min(1, p + margin)],
+    };
+  });
+  candidates.sort((a, b) => b.expectedTeamValue - a.expectedTeamValue || b.winRate - a.winRate);
+  return { candidates, simulations, seed };
+}
