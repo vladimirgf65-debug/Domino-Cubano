@@ -164,6 +164,7 @@ export default function App() {
     setSelected(null);
     setPickerOpen(false);
     setOpeningEditOpen(false);
+    setHandEditOpen(false);
     setIsDemo(false);
     setResult(null);
     setRolloutResult(null);
@@ -233,7 +234,9 @@ export default function App() {
       setResult(exact);
       const analysis = await recommendWithRolloutsAsync(
         hand, playedBy, forbidden, left, right, count, 20261218,
-        completed => setSimulationProgress(completed),
+        completed => {
+          if (jobId === simulationJobIdRef.current) setSimulationProgress(completed);
+        },
         () => simulationCancelRef.current,
       );
       if (jobId === simulationJobIdRef.current) setRolloutResult(analysis);
