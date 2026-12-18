@@ -11,6 +11,23 @@ const COLORS = {
 };
 const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 1, 0];
 
+type GameSnapshot = {
+  hand: number[];
+  left: number | null;
+  right: number | null;
+  playedBy: number[][];
+  playedTiles: number[];
+  forbidden: Set<number>[];
+  turn: number;
+  selected: number | null;
+  history: string[];
+  isDemo: boolean;
+  openingPlayer: number;
+  pickerOpen: boolean;
+  handEditOpen: boolean;
+  openingEditOpen: boolean;
+};
+
 function Tile({ id, selected = false, compact = false, onPress }: {
   id: number; selected?: boolean; compact?: boolean; onPress?: () => void;
 }) {
@@ -56,6 +73,7 @@ export default function App() {
   const simulationCancelRef = useRef(false);
   const simulationJobIdRef = useRef(0);
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
+  const [undoStack, setUndoStack] = useState<GameSnapshot[]>([]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
   const currentLegal = legalMoves(hand, left, right);
@@ -66,9 +84,57 @@ export default function App() {
     setSimulationRunning(false);
   }
 
+  function saveUndoPoint() {
+    const snapshot: GameSnapshot = {
+      hand: [...hand],
+      left,
+      right,
+      playedBy: playedBy.map(row => [...row]),
+      playedTiles: [...playedTiles],
+      forbidden: forbidden.map(row => new Set(row)),
+      turn,
+      selected,
+      history: [...history],
+      isDemo,
+      openingPlayer,
+      pickerOpen,
+      handEditOpen,
+      openingEditOpen,
+    };
+    setUndoStack(current => [...current.slice(-99), snapshot]);
+  }
+
+  function undoLastAction() {
+    if (undoStack.length === 0) {
+      Alert.alert("Nada que deshacer", "Todavía no has registrado ninguna jugada ni pase.");
+      return;
+    }
+    cancelSimulationForGameChange();
+    const snapshot = undoStack[undoStack.length - 1];
+    setHand([...snapshot.hand]);
+    setLeft(snapshot.left);
+    setRight(snapshot.right);
+    setPlayedBy(snapshot.playedBy.map(row => [...row]));
+    setPlayedTiles([...snapshot.playedTiles]);
+    setForbidden(snapshot.forbidden.map(row => new Set(row)));
+    setTurn(snapshot.turn);
+    setSelected(snapshot.selected);
+    setHistory([...snapshot.history]);
+    setIsDemo(snapshot.isDemo);
+    setOpeningPlayer(snapshot.openingPlayer);
+    setPickerOpen(snapshot.pickerOpen);
+    setHandEditOpen(snapshot.handEditOpen);
+    setOpeningEditOpen(snapshot.openingEditOpen);
+    setUndoStack(current => current.slice(0, -1));
+    setResult(null);
+    setRolloutResult(null);
+    setSimulationProgress(0);
+  }
+
   function resetDemo() {
     cancelSimulationForGameChange();
     simulationCancelRef.current = true;
+    setUndoStack([]);
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
@@ -95,6 +161,7 @@ export default function App() {
         return;
       }
     }
+    saveUndoPoint();
     cancelSimulationForGameChange();
     const [a, b] = tileFromId(selected);
     const newLeft = left === null ? a : side === "L" ? (a === left ? b : a) : left;
@@ -120,6 +187,7 @@ export default function App() {
       Alert.alert("No puedes pasar", "Todavía tienes fichas legales en tu mano.");
       return;
     }
+    saveUndoPoint();
     cancelSimulationForGameChange();
     const nextForbidden = forbidden.map(row => new Set(row));
     for (const tile of ALL_TILES) {
@@ -139,6 +207,7 @@ export default function App() {
       return;
     }
     cancelSimulationForGameChange();
+    setUndoStack([]);
     const previousOpener = playedBy.findIndex(row => row.length > 0);
     const previousOpening = previousOpener >= 0 ? playedBy[previousOpener][0] : undefined;
     let nextHand = [...hand];
@@ -176,6 +245,7 @@ export default function App() {
       return;
     }
     cancelSimulationForGameChange();
+    setUndoStack([]);
     if (hand.includes(tile)) {
       setHand(hand.filter(t => t !== tile));
     } else {
@@ -394,8 +464,18 @@ export default function App() {
           </View>
           <View style={styles.actionRow}>
             <Pressable style={styles.passButton} onPress={registerPass}><Text style={styles.passText}>Registrar pase</Text></Pressable>
-            <Pressable style={styles.resetButton} onPress={resetDemo}><Text style={styles.resetText}>Reiniciar ejemplo</Text></Pressable>
+            <Pressable
+              style={[styles.secondaryButton, undoStack.length === 0 && styles.buttonDisabled]}
+              onPress={undoLastAction}
+              disabled={undoStack.length === 0}
+              accessibilityLabel="Deshacer la última jugada o pase"
+            >
+              <Text style={styles.secondaryText}>Deshacer ({undoStack.length})</Text>
+            </Pressable>
           </View>
+          <Pressable style={styles.resetButtonFull} onPress={resetDemo}>
+            <Text style={styles.resetText}>Reiniciar ejemplo</Text>
+          </Pressable>
         </View>
 
         <View style={styles.analysisCard}>
@@ -520,6 +600,8 @@ const styles = StyleSheet.create({
   passButton: { flex: 1, borderColor: "#8D7150", borderWidth: 1, padding: 12, borderRadius: 12, alignItems: "center", minHeight: 44, justifyContent: "center" },
   passText: { color: COLORS.gold, fontSize: 11, fontWeight: "800" },
   resetButton: { flex: 1, backgroundColor: "#2B2921", padding: 12, borderRadius: 12, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  resetButtonFull: { backgroundColor: "#2B2921", padding: 12, borderRadius: 12, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  buttonDisabled: { opacity: 0.4 },
   resetText: { color: COLORS.muted, fontSize: 11, fontWeight: "800" },
   analysisCard: { backgroundColor: COLORS.panel, borderColor: COLORS.line, borderWidth: 1, borderRadius: 18, padding: 15 },
   emptyAnalysis: { alignItems: "center", paddingVertical: 18 },
