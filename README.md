@@ -23,16 +23,18 @@ En cada reparto hipotético, el minimax final resuelve exactamente las continuac
 
 ## Aplicación Android
 
-El proyecto fuente se encuentra en `mobile/`. Publica instaladores por arquitectura en GitHub Releases:
+La aplicación Android fuente está en `mobile/` (Expo SDK 58 / React Native 0.88). La versión mantenida es **1.1.1**.
 
-- `app-arm64-v8a-debug.apk`: recomendado para el Samsung Galaxy Note 9 y otros Android ARM64.
-- `app-armeabi-v7a-debug.apk`: dispositivos ARM de 32 bits.
-- `app-x86_64-debug.apk` y `app-x86-debug.apk`: dispositivos x86.
-- `app-universal-debug.apk`: contiene todas las arquitecturas y es el más grande.
+La publicación final deja una sola GitHub Release activa, `v1.1.1`, con instaladores RELEASE firmados y el archivo de sumas SHA-256:
 
-Descargas: https://github.com/vladimirgf65-debug/Domino-Cubano/releases
+- `app-arm64-v8a-release.apk`: recomendado para Samsung Galaxy Note 9 y otros Android ARM64.
+- `app-armeabi-v7a-release.apk`: Android ARM de 32 bits.
+- `app-x86_64-release.apk` y `app-x86-release.apk`: dispositivos/emuladores x86.
+- `app-universal-release.apk`: todas las arquitecturas.
 
-La compilación está configurada para Android 10 y otros dispositivos compatibles con Expo SDK 58. Los APK actuales son builds de depuración para instalación manual. Para actualizaciones firmadas que se instalen encima sin borrar datos locales debe configurarse un keystore de lanzamiento permanente como secreto del flujo de GitHub.
+Descargas: https://github.com/vladimirgf65-debug/Domino-Cubano/releases/latest
+
+La publicación automatizada comprueba la firma APK, el identificador de paquete, el bundle JavaScript integrado y los recursos del icono antes de publicar. Las versiones anteriores se retiran únicamente después de que la nueva Release se haya publicado correctamente. La prueba final en un teléfono físico sigue siendo manual.
 
 ## Probar la aplicación
 
