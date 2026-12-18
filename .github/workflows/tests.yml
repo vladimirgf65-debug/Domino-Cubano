@@ -15,7 +15,7 @@ jobs:
       - name: Probar motor y solucionador exacto
         run: python -m unittest discover -s tests -v
 
-  android-typecheck:
+  android-checks:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,8 +24,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22.13"
+          node-version: "22"
       - name: Instalar dependencias Android
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Comprobar TypeScript
         run: npm run typecheck
+      - name: Probar reglas y validación del motor móvil
+        run: npm run test:analysis
