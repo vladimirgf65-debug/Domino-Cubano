@@ -19,7 +19,7 @@ loaded.paths = Module._nodeModulePaths(__dirname);
 loaded._compile(compiled.outputText, sourcePath);
 
 const { ALL_TILES, tileId, tileFromId, legalMoves, analyzeMoves } = loaded.exports;
-const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 10, 0];
+const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 1, 0];
 
 function factorial(n) {
   let value = 1n;
