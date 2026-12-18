@@ -8,19 +8,23 @@ Abre la sección **Releases** del repositorio:
 
 https://github.com/vladimirgf65-debug/Domino-Cubano/releases
 
-En cada versión se publican APK por arquitectura:
+Se publican APK separados por arquitectura:
 
 | Archivo | Para qué dispositivo |
 |---|---|
-| `app-arm64-v8a-debug.apk` | Android ARM de 64 bits. Recomendado para Samsung Galaxy Note 9 y la mayoría de teléfonos actuales. |
-| `app-armeabi-v7a-debug.apk` | Teléfonos ARM antiguos de 32 bits. |
-| `app-x86_64-debug.apk` | Emuladores o dispositivos Android x86 de 64 bits. |
-| `app-x86-debug.apk` | Emuladores o dispositivos Android x86 de 32 bits. |
-| `app-universal-debug.apk` | Incluye todas las arquitecturas; es el archivo más grande y la alternativa si no sabes cuál elegir. |
+| `app-arm64-v8a-release.apk` | Android ARM de 64 bits. **Recomendado para Samsung Galaxy Note 9** y la mayoría de teléfonos actuales. |
+| `app-armeabi-v7a-release.apk` | Teléfonos ARM antiguos de 32 bits. |
+| `app-x86_64-release.apk` | Emuladores o dispositivos Android x86 de 64 bits. |
+| `app-x86-release.apk` | Emuladores o dispositivos Android x86 de 32 bits. |
+| `app-universal-release.apk` | Incluye todas las arquitecturas. Es mucho más grande; úsalo solo si no sabes qué arquitectura necesita tu dispositivo. |
 
-Para el Galaxy Note 9 usa **`app-arm64-v8a-debug.apk`**. En Android 10, abre el archivo descargado y confirma la instalación. Si Android lo solicita, permite instalar aplicaciones desde el navegador o gestor de archivos utilizado.
+**Para el Galaxy Note 9 descarga únicamente `app-arm64-v8a-release.apk`**. En la publicación, abre ese archivo directamente y espera a que Chrome termine de guardarlo. Si la barra queda en 100 %, revisa primero `Mis archivos > Descargas` antes de volver a descargarlo. El APK ARM64 publicado es de aproximadamente 20,6 MB; el universal ronda 66,5 MB.
 
-La aplicación se construye con Expo SDK 58, cuyo requisito de sistema operativo Android es Android 7 o posterior. Android 10 está dentro de ese rango. La arquitectura del APK también debe coincidir con la del dispositivo.
+En Android 10, abre el APK desde Descargas y confirma la instalación. Si Android lo solicita, permite instalar aplicaciones desde el navegador o gestor de archivos utilizado.
+
+La app usa icono propio de Domino Cubano: una ficha doble sobre fondo verde oscuro. El flujo de compilación convierte los SVG de `assets/` a PNG de 1024×1024, genera el icono adaptativo Android y verifica que los recursos estén incluidos en el proyecto nativo antes de compilar.
+
+La aplicación se construye con Expo SDK 58. Android 10 está dentro del rango de compatibilidad. La arquitectura del APK también debe coincidir con la del dispositivo.
 
 ## Firma y actualizaciones
 
