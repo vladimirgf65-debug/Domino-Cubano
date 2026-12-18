@@ -264,48 +264,174 @@ class Position:
             "candidates":scored
         }
 
-    def sample_hidden_deal(self,seed:int|None=None):
-        """Muestrea uniformemente entre todos los repartos compatibles.
-        A diferencia del DFS aleatorio anterior, cada reparto tiene la misma probabilidad.
-        """
+    def sample_hidden_deals(self,count:int,seed:int|None=None):
+        """Genera repartos ocultos uniformes compartiendo una sola tabla DP."""
+        if not isinstance(count,int) or count<1:
+            raise ValueError("La cantidad de simulaciones debe ser un entero positivo.")
         rng=random.Random(seed)
         unknown=self.unknown_tiles()
         caps=tuple(self.remaining_counts()[1:])
         if len(unknown)!=sum(caps)+DEAD_SIZE:
             raise ValueError("Estado incompatible con el reparto cubano.")
         eligible=[tuple(j for j,p in enumerate((1,2,3)) if t not in self.forbidden[p]) for t in unknown]
+
         @lru_cache(maxsize=None)
         def completions(i,c0,c1,c2):
             counts=(c0,c1,c2)
             if any(counts[j]>caps[j] for j in range(3)): return 0
-            left=len(unknown)-i; need=sum(caps)-sum(counts)
+            left=len(unknown)-i
+            need=sum(caps)-sum(counts)
             if need<0 or need>left: return 0
             if i==len(unknown): return int(counts==caps)
-            ans=completions(i+1,c0,c1,c2)  # ficha fuera del reparto
+            ans=completions(i+1,c0,c1,c2)
             for j in eligible[i]:
                 nxt=list(counts); nxt[j]+=1
                 ans+=completions(i+1,*nxt)
             return ans
 
-        total=completions(0,0,0,0)
-        if not total: raise ValueError("No existe un reparto compatible con los pases registrados.")
-        pools={1:set(),2:set(),3:set(),4:set()}
-        counts=[0,0,0]
-        for i,t in enumerate(unknown):
-            choices=[(4,completions(i+1,*counts))]
-            for j,p in enumerate((1,2,3)):
-                if j in eligible[i] and counts[j]<caps[j]:
-                    nxt=counts[:]; nxt[j]+=1
-                    ways=completions(i+1,*nxt)
-                    if ways: choices.append((p,ways))
-            ticket=rng.randrange(sum(ways for _,ways in choices))
-            for p,ways in choices:
-                if ticket<ways:
-                    pools[p].add(t)
-                    if p!=4: counts[p-1]+=1
-                    break
-                ticket-=ways
-        return pools
+        if not completions(0,0,0,0):
+            raise ValueError("No existe un reparto compatible con los pases registrados.")
+
+        deals=[]
+        for _ in range(count):
+            pools={1:set(),2:set(),3:set(),4:set()}
+            counts=[0,0,0]
+            for i,t in enumerate(unknown):
+                choices=[(4,completions(i+1,*counts))]
+                for j,p in enumerate((1,2,3)):
+                    if j in eligible[i] and counts[j]<caps[j]:
+                        nxt=counts[:]; nxt[j]+=1
+                        ways=completions(i+1,*nxt)
+                        if ways: choices.append((p,ways))
+                ticket=rng.randrange(sum(ways for _,ways in choices))
+                for p,ways in choices:
+                    if ticket<ways:
+                        pools[p].add(t)
+                        if p!=4: counts[p-1]+=1
+                        break
+                    ticket-=ways
+            deals.append(pools)
+        return deals
+
+    def sample_hidden_deal(self,seed:int|None=None):
+        """Muestrea uniformemente un reparto oculto compatible."""
+        return self.sample_hidden_deals(1,seed)[0]
+
+    @staticmethod
+    def _rollout_moves(hand:set[int],left:int,right:int):
+        moves=[]
+        seen=set()
+        for t in sorted(hand):
+            a,b=tile_from_id(t)
+            if left in (a,b):
+                nl=b if a==left else a
+                key=(t,nl,right)
+                if key not in seen:
+                    moves.append(Move(t,"L",nl,right)); seen.add(key)
+            if right in (a,b):
+                nr=b if a==right else a
+                key=(t,left,nr)
+                if key not in seen:
+                    moves.append(Move(t,"R",left,nr)); seen.add(key)
+        return moves
+
+    @staticmethod
+    def _rollout_choose(hand:set[int],moves:list[Move],player:int,rng:random.Random):
+        """Política base que solo consulta la mano del jugador y la mesa."""
+        evaluated=[]
+        for move in moves:
+            a,b=tile_from_id(move.tile)
+            remaining=hand-{move.tile}
+            flexibility=sum(
+                1 for t in remaining
+                if move.new_left in tile_from_id(t) or move.new_right in tile_from_id(t)
+            )
+            # Prioriza descargar tantos y conservar conexiones para turnos futuros.
+            utility=0.25*(a+b)+1.0*flexibility
+            evaluated.append((utility,move))
+        best=(max if player%2==0 else min)(value for value,_ in evaluated)
+        tied=[move for value,move in evaluated if abs(value-best)<1e-12]
+        return rng.choice(tied)
+
+    def _simulate_candidate(self,move:Move,deal:dict[int,set[int]],seed:int):
+        hands=[set(self.hand),set(deal[1]),set(deal[2]),set(deal[3])]
+        if move.tile not in hands[0]:
+            raise ValueError("El reparto simulado no contiene la ficha elegida.")
+        hands[0].remove(move.tile)
+        left,right=move.new_left,move.new_right
+        if not hands[0]: return 1
+
+        forbidden=[set(row) for row in self.forbidden]
+        player=(self.turn+1)%4
+        consecutive_passes=0
+        rng=random.Random(seed)
+
+        while True:
+            moves=self._rollout_moves(hands[player],left,right)
+            if not moves:
+                forbidden[player].update(
+                    t for t in ALL_TILES
+                    if left in tile_from_id(t) or right in tile_from_id(t)
+                )
+                consecutive_passes+=1
+                if consecutive_passes>=4:
+                    team02=sum(sum(tile_from_id(t)) for p in (0,2) for t in hands[p])
+                    team13=sum(sum(tile_from_id(t)) for p in (1,3) for t in hands[p])
+                    return (team13>team02)-(team13<team02)
+                player=(player+1)%4
+                continue
+
+            chosen=self._rollout_choose(hands[player],moves,player,rng)
+            hands[player].remove(chosen.tile)
+            left,right=chosen.new_left,chosen.new_right
+            consecutive_passes=0
+            if not hands[player]:
+                return 1 if player%2==0 else -1
+            player=(player+1)%4
+
+    def recommend_monte_carlo(self,simulations:int=500,seed:int|None=None):
+        """Compara cada jugada usando repartos ocultos uniformes y partidas completas simuladas.
+
+        La política de cada jugador solo usa su mano y la mesa; el resultado es una
+        estimación dependiente de esa política base, no una prueba de juego perfecto.
+        """
+        if self.turn!=0:
+            raise ValueError("El análisis Monte Carlo está disponible cuando te toca jugar (asiento 0).")
+        if not isinstance(simulations,int) or simulations<1:
+            raise ValueError("Las simulaciones deben ser un entero positivo.")
+        base=self.recommend()
+        moves=self.legal_moves()
+        if not moves:
+            return {"move":None,"candidates":[],"simulations":0,"reason":"No tienes jugadas legales."}
+        used_seed=seed if seed is not None else random.SystemRandom().randrange(1<<63)
+        deals=self.sample_hidden_deals(simulations,used_seed)
+        results=[]
+        for move_index,move in enumerate(moves):
+            outcomes=[self._simulate_candidate(move,deal,used_seed+trial*1000003+move_index*9176)
+                      for trial,deal in enumerate(deals)]
+            wins=sum(value==1 for value in outcomes)
+            draws=sum(value==0 for value in outcomes)
+            losses=sum(value==-1 for value in outcomes)
+            expected=sum(outcomes)/simulations
+            p=(wins+0.5*draws)/simulations
+            margin=1.96*(p*(1-p)/simulations)**0.5
+            a,b=tile_from_id(move.tile)
+            results.append({
+                "tile":move.tile,"display":f"{a}-{b}","side":move.side,
+                "win_rate":wins/simulations,"draw_rate":draws/simulations,
+                "loss_rate":losses/simulations,"expected_team_value":expected,
+                "score_confidence_95":[max(0.0,p-margin),min(1.0,p+margin)],
+                "simulations":simulations
+            })
+        results.sort(key=lambda x:(x["expected_team_value"],x["win_rate"]),reverse=True)
+        best=results[0]
+        return {
+            "move":best,
+            "candidates":results,
+            "simulations":simulations,
+            "seed":used_seed,
+            "reason":"Estimación Monte Carlo sobre repartos uniformes y partidas completas con una política base sin acceso a manos ocultas."
+        }
 
 def new_position(hand:Iterable[tuple[int,int]])->Position:
     return Position({tile_id(a,b) for a,b in hand})
