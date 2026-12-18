@@ -9,7 +9,7 @@ const COLORS = {
   line: "#315B48", cream: "#F4EBD7", muted: "#AFC4B5", lime: "#C7F36B",
   gold: "#EACB86", red: "#F09B86",
 };
-const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 10, 0];
+const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 1, 0];
 
 function Tile({ id, selected = false, compact = false, onPress }: {
   id: number; selected?: boolean; compact?: boolean; onPress?: () => void;
