@@ -1,26 +1,32 @@
 # Domino Cubano para Android
 
-Aplicación nativa con React Native y Expo. La pantalla permite editar la mano inicial, mostrar los extremos de la mesa, registrar jugadas y pases, ejecutar el análisis combinatorio exacto de respuestas y simular partidas completas con una cantidad de escenarios que introduce el usuario.
+Aplicación nativa con React Native y Expo. Funciona localmente durante la partida; no necesita conexión a internet para calcular recomendaciones.
 
-## Descargar e instalar el APK
+## Descargar el instalador correcto
 
-Cada cambio en la aplicación de la rama `main` activa GitHub Actions. Si la compilación termina correctamente, el APK y su suma SHA-256 se publican automáticamente en la sección **Releases** del repositorio:
+Abre la sección **Releases** del repositorio:
 
 https://github.com/vladimirgf65-debug/Domino-Cubano/releases
 
-Descarga `app-debug.apk` desde la versión más reciente, abre el archivo en Android y autoriza la instalación desde esa fuente si el sistema lo solicita. Es un APK de instalación directa, no requiere Expo Go ni conexión a internet para analizar partidas.
+En cada versión se publican APK por arquitectura:
 
-La compilación inicial se puede seguir aquí:
+| Archivo | Para qué dispositivo |
+|---|---|
+| `app-arm64-v8a-debug.apk` | Android ARM de 64 bits. Recomendado para Samsung Galaxy Note 9 y la mayoría de teléfonos actuales. |
+| `app-armeabi-v7a-debug.apk` | Teléfonos ARM antiguos de 32 bits. |
+| `app-x86_64-debug.apk` | Emuladores o dispositivos Android x86 de 64 bits. |
+| `app-x86-debug.apk` | Emuladores o dispositivos Android x86 de 32 bits. |
+| `app-universal-debug.apk` | Incluye todas las arquitecturas; es el archivo más grande y la alternativa si no sabes cuál elegir. |
 
-https://github.com/vladimirgf65-debug/Domino-Cubano/actions
+Para el Galaxy Note 9 usa **`app-arm64-v8a-debug.apk`**. En Android 10, abre el archivo descargado y confirma la instalación. Si Android lo solicita, permite instalar aplicaciones desde el navegador o gestor de archivos utilizado.
 
-El APK de depuración está firmado para instalación manual. Para publicar en Google Play o distribuir actualizaciones que se instalen encima de una versión anterior se debe configurar una clave de firma de lanzamiento estable; no se debe cambiar esa clave entre versiones.
+La aplicación está construida con Expo SDK 58, cuyo requisito de sistema operativo Android es Android 7 o posterior. Android 10 está dentro de ese rango. La arquitectura del APK también debe coincidir con la del dispositivo.
 
-## Requisitos para desarrollar
+## Firma y actualizaciones
 
-- Node.js 22.
-- Android SDK y Java 17 para compilar localmente.
-- Android 8.0 o superior recomendado; la compatibilidad final depende de la versión mínima generada por Expo/React Native.
+Estos APK se firman como compilaciones de depuración para instalación directa. La clave de depuración que crea GitHub Actions es temporal para cada ejecución; por tanto, una APK de una compilación nueva puede no instalarse encima de una versión anterior. En ese caso hay que desinstalar la versión anterior antes de instalar la nueva. La desinstalación elimina los datos locales de esa instalación.
+
+Para actualizaciones normales sin desinstalar se debe configurar una clave de firma de lanzamiento permanente y guardarla de forma privada en GitHub Actions Secrets. No publiques una clave privada en el repositorio.
 
 ## Ejecutar para probar con Expo
 
@@ -34,8 +40,6 @@ Abre Expo Go compatible en Android y escanea el QR que muestra Expo CLI.
 
 ## Crear un APK local
 
-El flujo de GitHub Actions realiza estos pasos automáticamente. Para hacerlo manualmente en un entorno con Android SDK:
-
 ```bash
 cd mobile
 npm install
@@ -44,15 +48,25 @@ cd android
 ./gradlew assembleDebug
 ```
 
-El APK queda en `mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
-
 ## Qué calcula
 
 - **Análisis combinatorio exacto:** cuenta repartos compatibles con las fichas conocidas y restricciones de pases; calcula quién podría responder primero y los casos de bloqueo para cada jugada.
-- **Simulación de partidas:** muestrea repartos compatibles y juega cada escenario hasta que alguien se queda sin fichas o se bloquea la mesa. La política base de cada asiento solo usa su mano y la mesa.
-- La cantidad de simulaciones se introduce en pantalla. No hay un máximo artificial; el motor procesa las partidas por tandas, muestra el progreso y permite detener el cálculo. El tiempo y la memoria del móvil siguen siendo límites físicos. Para empezar, prueba con 100 o 500.
-- El resultado Monte Carlo es una estimación contra la política base incorporada; no constituye una garantía de victoria ni equivale a una solución perfecta de información imperfecta.
+- **Simulación de partidas:** muestrea repartos compatibles y juega cada escenario hasta que alguien se queda sin fichas o se bloquea la mesa. La política base de los cuatro asientos es una heurística, no una estrategia perfecta.
+- La cantidad de simulaciones se introduce en pantalla. El motor procesa las partidas por tandas, muestra el progreso y permite detener el cálculo. El tiempo y la memoria del móvil son límites físicos; empieza con 100 o 500.
 
-## Nota sobre el motor
+El resultado Monte Carlo es una estimación contra la política de simulación incorporada. No constituye una garantía de victoria ni equivale a resolver todas las decisiones posibles con información oculta.
 
-La interfaz incluye el cálculo exacto local del número/distribución de repartos compatibles para estimar quién puede responder primero. La búsqueda minimax perfecta está implementada aparte en `../search.py` y se reserva para posiciones donde se conocen las cuatro manos completas. No se debe presentar una recomendación probabilística como una solución exacta del árbol oculto completo.
+## Compatibilidad de reglas
+
+- Dominó doble-nueve: 55 fichas.
+- Cuatro jugadores por parejas: asientos 0 y 2 contra 1 y 3.
+- Diez fichas iniciales por jugador.
+- Quince fichas quedan fuera del reparto.
+- No se roba.
+
+## Limitaciones del análisis
+
+- Los datos de la partida deben registrarse correctamente: mano, apertura, orden de jugadas, extremo usado y pases.
+- El conteo de repartos y las probabilidades de primera respuesta son exactos con respecto a la información introducida.
+- La clasificación de jugadas todavía usa criterios de iniciativa y simulación heurística; no es una solución perfecta del árbol de información imperfecta.
+- El solucionador minimax exacto de `../search.py` solo corresponde a posiciones donde las cuatro manos son conocidas. No debe usarse como si las manos ocultas se conocieran en una partida real.
