@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import {
-  Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable,
+  Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, TextInput,
 } from "react-native";
-import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId } from "./src/analysis";
+import { analyzeMoves, ALL_TILES, displayTile, legalMoves, tileFromId, recommendWithRollouts } from "./src/analysis";
 
 const COLORS = {
   bg: "#071B16", panel: "#102A22", panel2: "#17372B", felt: "#0B3829",
@@ -45,6 +45,8 @@ export default function App() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [handEditOpen, setHandEditOpen] = useState(false);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
+  const [rolloutResult, setRolloutResult] = useState<ReturnType<typeof recommendWithRollouts> | null>(null);
+  const [simulationCount, setSimulationCount] = useState("100");
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
   const used = useMemo(() => new Set([...hand, ...knownPlayed]), [hand, knownPlayed]);
@@ -56,7 +58,7 @@ export default function App() {
     setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
     setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false);
-    setResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
+    setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
   function playSelected(side: "L" | "R") {
@@ -86,7 +88,7 @@ export default function App() {
     setLeft(newLeft); setRight(newRight);
     setHistory([(`J${turn}: ${displayTile(selected)} · ${side === "L" ? "izquierda" : "derecha"}`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
-    setSelected(null); setPickerOpen(false); setResult(null);
+    setSelected(null); setPickerOpen(false); setResult(null); setRolloutResult(null);
   }
 
   function registerPass() {
@@ -129,6 +131,7 @@ export default function App() {
       setHand([...hand, tile].sort((a, b) => a - b));
     }
     setResult(null);
+    setRolloutResult(null);
   }
 
   function runAnalysis() {
@@ -142,6 +145,24 @@ export default function App() {
       if (!analysis.candidates.length) Alert.alert("Sin jugadas", "No tienes fichas legales en este turno.");
     } catch (error: any) {
       Alert.alert("No se pudo analizar", error?.message ?? "Revisa las fichas y los pases registrados.");
+    }
+  }
+
+  function runSimulation() {
+    if (turn !== 0) {
+      Alert.alert("Espera tu turno", "La simulación compara jugadas cuando te corresponde jugar a ti.");
+      return;
+    }
+    const count = Number.parseInt(simulationCount, 10);
+    if (!Number.isFinite(count) || count < 1) {
+      Alert.alert("Cantidad inválida", "Escribe un número entero mayor que cero.");
+      return;
+    }
+    try {
+      const analysis = recommendWithRollouts(hand, playedBy, forbidden, left, right, count);
+      setRolloutResult(analysis);
+    } catch (error: any) {
+      Alert.alert("No se pudo simular", error?.message ?? "Revisa la información registrada.");
     }
   }
 
@@ -231,6 +252,23 @@ export default function App() {
           <Pressable style={styles.primaryButton} onPress={runAnalysis}>
             <Text style={styles.primaryButtonText}>✦  ANALIZAR MEJORES JUGADAS</Text>
           </Pressable>
+          <View style={styles.simulationBox}>
+            <View style={styles.simulationInputRow}>
+              <Text style={styles.simulationLabel}>SIMULACIONES</Text>
+              <TextInput
+                value={simulationCount}
+                onChangeText={setSimulationCount}
+                keyboardType="number-pad"
+                maxLength={7}
+                style={styles.simulationInput}
+                accessibilityLabel="Cantidad de partidas simuladas"
+              />
+            </View>
+            <Text style={styles.simulationHint}>Sin un tope fijo de cálculo. Más simulaciones pueden tardar más en el teléfono.</Text>
+            <Pressable style={styles.simulationButton} onPress={runSimulation}>
+              <Text style={styles.simulationButtonText}>EVALUAR CON PARTIDAS SIMULADAS</Text>
+            </Pressable>
+          </View>
           <View style={styles.actionRow}>
             <Pressable style={styles.secondaryButton} onPress={() => playSelected("L")}><Text style={styles.secondaryText}>Jugar izquierda</Text></Pressable>
             <Pressable style={styles.secondaryButton} onPress={() => playSelected("R")}><Text style={styles.secondaryText}>Jugar derecha</Text></Pressable>
@@ -266,6 +304,19 @@ export default function App() {
                   <Text style={styles.candidatePercent}>{(item.blockedProbability * 100).toFixed(1)}% bloqueo</Text>
                 </View>
               ))}
+              {rolloutResult && (
+                <View style={styles.rolloutPanel}>
+                  <Text style={styles.rolloutTitle}>RESULTADO DE SIMULACIÓN · {rolloutResult.simulations} PARTIDAS</Text>
+                  {rolloutResult.candidates.slice(0, 5).map((item, index) => (
+                    <View key={item.tile + item.side} style={styles.candidateRow}>
+                      <Text style={styles.rank}>{index + 1}</Text>
+                      <Text style={styles.candidateName}>{item.display} · {item.side === "L" ? "Izq." : "Der."}</Text>
+                      <Text style={styles.candidatePercent}>{(item.winRate * 100).toFixed(1)}% gana</Text>
+                    </View>
+                  ))}
+                  <Text style={styles.analysisNote}>Estimación contra la política de simulación incorporada; no es una garantía de victoria.</Text>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -331,6 +382,15 @@ const styles = StyleSheet.create({
   pillTextActive: { color: COLORS.bg },
   pickerGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
   actions: { gap: 9 },
+  simulationBox: { backgroundColor: COLORS.panel, borderColor: COLORS.line, borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 },
+  simulationInputRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  simulationLabel: { color: COLORS.cream, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  simulationInput: { minWidth: 80, borderWidth: 1, borderColor: COLORS.line, borderRadius: 8, color: COLORS.cream, paddingHorizontal: 10, paddingVertical: 6, textAlign: "center", fontWeight: "900" },
+  simulationHint: { color: COLORS.muted, fontSize: 9, lineHeight: 14 },
+  simulationButton: { backgroundColor: "#EACB86", borderRadius: 10, padding: 13, alignItems: "center", minHeight: 44, justifyContent: "center" },
+  simulationButtonText: { color: "#172519", fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
+  rolloutPanel: { backgroundColor: "#0C241B", borderColor: "#456D4F", borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 10 },
+  rolloutTitle: { color: COLORS.gold, fontSize: 9, fontWeight: "900", letterSpacing: 0.8, marginBottom: 5 },
   primaryButton: { backgroundColor: COLORS.lime, padding: 16, borderRadius: 14, alignItems: "center", minHeight: 52, justifyContent: "center" },
   primaryButtonText: { color: "#172519", fontSize: 12, fontWeight: "900", letterSpacing: 0.8 },
   actionRow: { flexDirection: "row", gap: 9 },
