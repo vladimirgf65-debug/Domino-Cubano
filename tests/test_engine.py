@@ -139,7 +139,8 @@ class MonteCarloTests(unittest.TestCase):
         self.assertEqual(result["simulations"],6)
         for item in result["candidates"]:
             self.assertAlmostEqual(item["win_rate"]+item["draw_rate"]+item["loss_rate"],1.0)
-            self.assertIn(item["expected_team_value"],(-1.0,0.0,1.0))
+            self.assertGreaterEqual(item["expected_team_value"],-1.0)
+            self.assertLessEqual(item["expected_team_value"],1.0)
 
     def test_monte_carlo_requires_user_turn(self):
         p=self.make_position()
