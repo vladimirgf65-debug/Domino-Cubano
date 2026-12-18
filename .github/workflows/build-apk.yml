@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Compilar APK instalables por arquitectura
+    name: Compilar APK Android independiente
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -65,13 +65,14 @@ jobs:
               marker = "repositories {"
               if marker not in source:
                   raise SystemExit("No se encontró repositories { en settings.gradle.kts")
-              source = source.replace(marker, marker + "\n    gradlePluginPortal()", 1)
+              source = source.replace(marker, marker + "\\n    gradlePluginPortal()", 1)
               settings.write_text(source)
           if "gradlePluginPortal()" not in settings.read_text():
               raise SystemExit("No se pudo habilitar Gradle Plugin Portal")
-          print("Gradle Plugin Portal habilitado para resolver foojay-resolver-convention.")
+          print("Gradle Plugin Portal habilitado.")
+          PY
 
-      - name: Generar APK separados por arquitectura
+      - name: Configurar APK por arquitectura y compilar RELEASE
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -94,24 +95,32 @@ jobs:
                   raise SystemExit("No se encontró el bloque android { en app/build.gradle")
               source = source.replace(anchor, split_config, 1)
               gradle_file.write_text(source)
+
+          # Un APK release debe firmarse para poder instalarse.
+          # La plantilla Android de React Native configura release con la
+          # clave debug local de la compilación cuando no hay clave de tienda.
+          source = gradle_file.read_text()
+          if "signingConfig signingConfigs.debug" not in source:
+              raise SystemExit("La configuración Gradle no define firma local para el APK release.")
           PY
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verificar los APK y sus firmas
+      - name: Verificar que los APK incluyen el programa y están firmados
         run: |
           set -euo pipefail
-          APK_DIR="android/app/build/outputs/apk/debug"
-          test -s "$APK_DIR/app-arm64-v8a-debug.apk"
-          test -s "$APK_DIR/app-universal-debug.apk"
+          APK_DIR="android/app/build/outputs/apk/release"
+          test -s "$APK_DIR/app-arm64-v8a-release.apk"
+          test -s "$APK_DIR/app-universal-release.apk"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           for apk in "$APK_DIR"/*.apk; do
             test -s "$apk"
             "$APKSIGNER" verify --verbose "$apk"
             "$AAPT" dump badging "$apk" | grep -F "package: name='com.vladimirgf65.dominocubano'"
-            echo "VERIFICADO: $(basename "$apk")"
+            unzip -l "$apk" | grep -F "assets/index.android.bundle"
+            echo "VERIFICADO: $(basename "$apk") incluye JS y firma válida"
           done
           sha256sum "$APK_DIR"/*.apk > "$APK_DIR/SHA256SUMS.txt"
           ls -lh "$APK_DIR"/*.apk "$APK_DIR/SHA256SUMS.txt"
@@ -119,20 +128,20 @@ jobs:
       - name: Guardar APK como artefactos
         uses: actions/upload-artifact@v4
         with:
-          name: Domino-Cubano-Android-APK
+          name: Domino-Cubano-Android-RELEASE-APK
           path: |
-            mobile/android/app/build/outputs/apk/debug/*.apk
-            mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
+            mobile/android/app/build/outputs/apk/release/*.apk
+            mobile/android/app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
       - name: Publicar instaladores en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: domino-android-build-${{ github.run_number }}
-          name: "Domino Cubano Android - compilación ${{ github.run_number }}"
+          tag_name: domino-android-release-${{ github.run_number }}
+          name: "Domino Cubano Android - versión independiente ${{ github.run_number }}"
           prerelease: true
           generate_release_notes: true
           files: |
-            mobile/android/app/build/outputs/apk/debug/*.apk
-            mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
+            mobile/android/app/build/outputs/apk/release/*.apk
+            mobile/android/app/build/outputs/apk/release/SHA256SUMS.txt
