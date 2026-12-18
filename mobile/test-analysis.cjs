@@ -1,0 +1,109 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("node:module");
+const path = require("node:path");
+const { test } = require("node:test");
+const ts = require("typescript");
+
+const sourcePath = path.join(__dirname, "src", "analysis.ts");
+const source = fs.readFileSync(sourcePath, "utf8");
+const compiled = ts.transpileModule(source, {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2020,
+  },
+});
+const loaded = new Module(sourcePath, module);
+loaded.filename = sourcePath;
+loaded.paths = Module._nodeModulePaths(__dirname);
+loaded._compile(compiled.outputText, sourcePath);
+
+const { ALL_TILES, tileId, tileFromId, legalMoves, analyzeMoves } = loaded.exports;
+const SAMPLE_HAND = [99, 97, 84, 62, 55, 41, 30, 22, 10, 0];
+
+function factorial(n) {
+  let value = 1n;
+  for (let i = 2n; i <= BigInt(n); i++) value *= i;
+  return value;
+}
+
+function initialState(hand = SAMPLE_HAND) {
+  return {
+    hand,
+    playedBy: [[], [], [], []],
+    forbidden: [new Set(), new Set(), new Set(), new Set()],
+  };
+}
+
+test("el catálogo contiene las 55 fichas válidas y cada código es reversible", () => {
+  assert.equal(ALL_TILES.length, 55);
+  assert.equal(new Set(ALL_TILES).size, 55);
+  for (const id of ALL_TILES) {
+    const [a, b] = tileFromId(id);
+    assert.equal(tileId(a, b), id);
+  }
+});
+
+test("rechaza códigos que no pertenecen al doble-nueve", () => {
+  assert.throws(() => tileFromId(10), /no pertenece/);
+  assert.throws(() => tileFromId(100), /no pertenece/);
+  assert.throws(() => tileFromId(1.5), /no pertenece/);
+});
+
+test("legalMoves detecta los dos extremos y conserva el lado de cada jugada", () => {
+  const moves = legalMoves([tileId(4, 9), tileId(6, 7), tileId(2, 2)], 9, 6);
+  assert(moves.some(move => move.tile === tileId(4, 9) && move.side === "L" && move.newLeft === 4));
+  assert(moves.some(move => move.tile === tileId(6, 7) && move.side === "R" && move.newRight === 7));
+  assert(!moves.some(move => move.tile === tileId(2, 2)));
+});
+
+test("rechaza una mesa con un solo extremo definido o extremos inválidos", () => {
+  assert.throws(() => legalMoves(SAMPLE_HAND, 9, null), /dos extremos/);
+  assert.throws(() => legalMoves(SAMPLE_HAND, 10, 6), /entre 0 y 9/);
+});
+
+test("el conteo inicial coincide con el número combinatorio exacto de repartos", () => {
+  const { hand, playedBy, forbidden } = initialState();
+  const result = analyzeMoves(hand, playedBy, forbidden, 9, 6, 0);
+  const expected = factorial(45) / (factorial(10) ** 3n * factorial(15));
+  assert.equal(result.totalDeals, expected.toString());
+  assert(result.candidates.length > 0);
+  for (const item of result.candidates) {
+    assert(item.blockedProbability >= 0 && item.blockedProbability <= 1);
+    assert(item.nextPlayerProbability >= 0 && item.nextPlayerProbability <= 1);
+    assert(item.teamEdge >= -1 && item.teamEdge <= 1);
+  }
+});
+
+test("rechaza una ficha inválida aunque la mano tenga diez elementos", () => {
+  const state = initialState([...SAMPLE_HAND.slice(0, 9), 10]);
+  assert.throws(
+    () => analyzeMoves(state.hand, state.playedBy, state.forbidden, 9, 6, 0),
+    /no pertenece/,
+  );
+});
+
+test("rechaza una mano que no cuadra con las diez fichas iniciales", () => {
+  const state = initialState(SAMPLE_HAND.slice(1));
+  assert.throws(
+    () => analyzeMoves(state.hand, state.playedBy, state.forbidden, 9, 6, 0),
+    /no suman las diez fichas/,
+  );
+});
+
+test("rechaza un pase propio incompatible con una ficha que aún se tiene", () => {
+  const state = initialState();
+  state.forbidden[0].add(SAMPLE_HAND[0]);
+  assert.throws(
+    () => analyzeMoves(state.hand, state.playedBy, state.forbidden, 9, 6, 0),
+    /contradice una ficha/,
+  );
+});
+
+test("rechaza turnos fuera de los cuatro asientos", () => {
+  const state = initialState();
+  assert.throws(
+    () => analyzeMoves(state.hand, state.playedBy, state.forbidden, 9, 6, 4),
+    /cuatro asientos/,
+  );
+});
