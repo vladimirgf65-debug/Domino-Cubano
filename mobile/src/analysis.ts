@@ -6,6 +6,7 @@ export type Candidate = {
   nextPlayerProbability: number;
   blockedProbability: number;
   teamEdge: number;
+  compatibleDeals: string;
   score: number;
 };
 export type Analysis = { candidates: Candidate[]; totalDeals: string };
@@ -142,7 +143,11 @@ export function analyzeMoves(
     }
     const total = distribution.reduce((sum, n) => sum + n, 0n);
     if (total === 0n) throw new Error("No hay repartos compatibles con los pases registrados.");
-    const ownCan = hand.some(t => t !== move.tile && tileFromId(t).includes(move.newLeft) || t !== move.tile && tileFromId(t).includes(move.newRight));
+    const ownCan = hand.some(t => {
+      if (t === move.tile) return false;
+      const [a, b] = tileFromId(t);
+      return a === move.newLeft || b === move.newLeft || a === move.newRight || b === move.newRight;
+    });
     const first = [0n, 0n, 0n, 0n];
     let blocked = 0n;
     for (let mask = 0; mask < 8; mask++) {
@@ -178,14 +183,11 @@ export function analyzeMoves(
       nextPlayerProbability: nextProbability,
       blockedProbability: probability(blocked),
       teamEdge,
+      compatibleDeals: total.toString(),
       score,
     });
   }
   candidates.sort((a, b) => b.score - a.score);
-  const distribution = candidates.length ? cache.get(`${candidates[0].side === "L" ? candidates[0].tile : ""}`) : undefined;
-  void distribution;
-  return {
-    candidates,
-    totalDeals: "Conteo exacto calculado para cada jugada",
-  };
+  const totalDeals = cache.size ? [...cache.values()][0].reduce((sum, n) => sum + n, 0n).toString() : "0";
+  return { candidates, totalDeals };
 }
