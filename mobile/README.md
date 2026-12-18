@@ -1,13 +1,28 @@
 # Domino Cubano para Android
 
-Interfaz nativa con React Native y Expo. La pantalla permite editar la mano inicial, mostrar los extremos de la mesa, registrar jugadas y pases, ejecutar el análisis combinatorio exacto de respuestas y simular partidas completas con una cantidad de escenarios que introduce el usuario.
+Aplicación nativa con React Native y Expo. La pantalla permite editar la mano inicial, mostrar los extremos de la mesa, registrar jugadas y pases, ejecutar el análisis combinatorio exacto de respuestas y simular partidas completas con una cantidad de escenarios que introduce el usuario.
 
-## Requisitos
+## Descargar e instalar el APK
 
-- Node.js compatible con Expo SDK 58.
-- Android con Expo Go compatible o un build Android propio.
+Cada cambio en la aplicación de la rama `main` activa GitHub Actions. Si la compilación termina correctamente, el APK y su suma SHA-256 se publican automáticamente en la sección **Releases** del repositorio:
 
-## Ejecutar para probar
+https://github.com/vladimirgf65-debug/Domino-Cubano/releases
+
+Descarga `app-debug.apk` desde la versión más reciente, abre el archivo en Android y autoriza la instalación desde esa fuente si el sistema lo solicita. Es un APK de instalación directa, no requiere Expo Go ni conexión a internet para analizar partidas.
+
+La compilación inicial se puede seguir aquí:
+
+https://github.com/vladimirgf65-debug/Domino-Cubano/actions
+
+El APK de depuración está firmado para instalación manual. Para publicar en Google Play o distribuir actualizaciones que se instalen encima de una versión anterior se debe configurar una clave de firma de lanzamiento estable; no se debe cambiar esa clave entre versiones.
+
+## Requisitos para desarrollar
+
+- Node.js 22.
+- Android SDK y Java 17 para compilar localmente.
+- Android 8.0 o superior recomendado; la compatibilidad final depende de la versión mínima generada por Expo/React Native.
+
+## Ejecutar para probar con Expo
 
 ```bash
 cd mobile
@@ -15,19 +30,21 @@ npm install
 npx expo start
 ```
 
-Abre Expo Go en Android y escanea el QR que muestra Expo CLI.
+Abre Expo Go compatible en Android y escanea el QR que muestra Expo CLI.
 
-## Crear un APK de prueba
+## Crear un APK local
 
-El archivo `eas.json` ya define el perfil `preview` para generar un APK instalable. Se necesita una cuenta Expo y conexión a internet para compilar en EAS Build:
+El flujo de GitHub Actions realiza estos pasos automáticamente. Para hacerlo manualmente en un entorno con Android SDK:
 
 ```bash
-npm install -g eas-cli
-eas login
-npm run build:android:apk
+cd mobile
+npm install
+npx expo prebuild --platform android
+cd android
+./gradlew assembleDebug
 ```
 
-EAS compila el APK en la nube y entrega un enlace de descarga cuando finaliza. El repositorio contiene el proyecto fuente y la configuración; todavía no contiene un APK compilado.
+El APK queda en `mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Qué calcula
 
