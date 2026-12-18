@@ -468,7 +468,8 @@ export function solveKnownHandsEndgame(
   function blockedValue(hands: Set<number>[]): -1 | 0 | 1 {
     const team02 = handPips(hands[0]) + handPips(hands[2]);
     const team13 = handPips(hands[1]) + handPips(hands[3]);
-    return team02 > team13 ? 1 : team02 < team13 ? -1 : 0;
+    // En bloqueo gana la pareja con menos tantos: mismo signo que el solver Python.
+    return team13 > team02 ? 1 : team13 < team02 ? -1 : 0;
   }
 
   function stateKey(
