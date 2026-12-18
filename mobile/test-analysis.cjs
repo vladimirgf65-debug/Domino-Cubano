@@ -27,6 +27,7 @@ const {
   firstPotentialResponder,
   solveKnownHandsEndgame,
   EXACT_ENDGAME_THRESHOLD,
+  recommendWithRolloutsAsync,
 } = loaded.exports;
 const SAMPLE_HAND = [99, 79, 48, 26, 55, 14, 3, 22, 1, 0];
 
@@ -190,4 +191,26 @@ test("el solucionador exacto limita el árbol a finales cortos", () => {
     [tileId(3, 3), tileId(3, 4), tileId(3, 5)],
   ];
   assert.throws(() => solveKnownHandsEndgame(hands, 9, 8, 0), /hasta 10 fichas/);
+});
+
+
+test("la simulación completa usa minimax al quedar diez fichas o menos", async () => {
+  const hand = [tileId(9, 9), tileId(7, 9)];
+  const unseen = ALL_TILES.filter(tile => !hand.includes(tile));
+  const playedBy = [
+    unseen.slice(0, 8),
+    unseen.slice(8, 16),
+    unseen.slice(16, 23),
+    unseen.slice(23, 30),
+  ];
+  const forbidden = [new Set(), new Set(), new Set(), new Set()];
+
+  const result = await recommendWithRolloutsAsync(
+    hand, playedBy, forbidden, 9, 6, 1, 12345,
+  );
+
+  assert.equal(result.simulations, 1);
+  assert(result.totalRollouts > 0);
+  assert.equal(result.exactEndgameRollouts, result.totalRollouts);
+  assert.equal(result.endgameThreshold, EXACT_ENDGAME_THRESHOLD);
 });
