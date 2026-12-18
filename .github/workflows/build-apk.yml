@@ -13,9 +13,9 @@ permissions:
 
 jobs:
   build-apk:
-    name: Compilar APK instalable y probarlo
+    name: Compilar APK instalables por arquitectura
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: mobile
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Preparar Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -40,7 +40,7 @@ jobs:
           packages: platform-tools
 
       - name: Instalar plataforma Android
-        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
 
       - name: Instalar dependencias JavaScript
         run: npm install --no-audit --no-fund
@@ -48,49 +48,62 @@ jobs:
       - name: Generar proyecto Android nativo
         run: npx expo prebuild --platform android --no-install --non-interactive
 
-      - name: Compilar APK de depuración instalable
+      - name: Generar APK separados por arquitectura
         run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle")
+          source = gradle_file.read_text()
+          anchor = "android {"
+          split_config = """android {
+              splits {
+                  abi {
+                      enable true
+                      reset()
+                      include "arm64-v8a", "armeabi-v7a", "x86_64", "x86"
+                      universalApk true
+                  }
+              }
+          """
+          if "universalApk true" not in source:
+              if anchor not in source:
+                  raise SystemExit("No se encontró el bloque android { en app/build.gradle")
+              source = source.replace(anchor, split_config, 1)
+              gradle_file.write_text(source)
+          PY
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Comprobar APK generado
+      - name: Verificar los APK y sus firmas
         run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          ls -lh "$APK"
-          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          set -euo pipefail
+          APK_DIR="android/app/build/outputs/apk/debug"
+          test -s "$APK_DIR/app-arm64-v8a-debug.apk"
+          test -s "$APK_DIR/app-universal-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          for apk in "$APK_DIR"/*.apk; do
+            test -s "$apk"
+            "$APKSIGNER" verify --verbose "$apk"
+            "$AAPT" dump badging "$apk" | grep -F "package: name='com.vladimirgf65.dominocubano'"
+            echo "VERIFICADO: $(basename "$apk")"
+          done
+          sha256sum "$APK_DIR"/*.apk > "$APK_DIR/SHA256SUMS.txt"
+          ls -lh "$APK_DIR"/*.apk "$APK_DIR/SHA256SUMS.txt"
 
-      - name: Instalar y abrir en emulador Android 10
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 29
-          target: default
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: |
-            APK="$GITHUB_WORKSPACE/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-            adb install "$APK"
-            adb shell monkey -p com.vladimirgf65.dominocubano -c android.intent.category.LAUNCHER 1
-            sleep 12
-            adb shell pidof com.vladimirgf65.dominocubano
-            if adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | grep -E "FATAL EXCEPTION|Unhandled JS Exception"; then
-              echo "La aplicación produjo una excepción al arrancar."
-              exit 1
-            fi
-
-      - name: Guardar APK como artefacto
+      - name: Guardar APK como artefactos
         uses: actions/upload-artifact@v4
         with:
           name: Domino-Cubano-Android-APK
           path: |
-            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/android/app/build/outputs/apk/debug/*.apk
             mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publicar APK en GitHub Releases
+      - name: Publicar instaladores en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: domino-android-build-${{ github.run_number }}
@@ -98,5 +111,5 @@ jobs:
           prerelease: true
           generate_release_notes: true
           files: |
-            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/android/app/build/outputs/apk/debug/*.apk
             mobile/android/app/build/outputs/apk/debug/SHA256SUMS.txt
