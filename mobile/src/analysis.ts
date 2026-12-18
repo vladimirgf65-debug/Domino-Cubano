@@ -203,7 +203,13 @@ export type RolloutCandidate = {
   expectedTeamValue: number;
   confidence95: [number, number];
 };
-export type RolloutAnalysis = { candidates: RolloutCandidate[]; simulations: number; seed: number };
+export type RolloutAnalysis = {
+  candidates: RolloutCandidate[];
+  simulations: number;
+  requestedSimulations: number;
+  seed: number;
+  cancelled: boolean;
+};
 
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -232,13 +238,12 @@ function randomBelow(limit: bigint, random: () => number): bigint {
   }
 }
 
-function sampleDeals(
+function createDealSampler(
   hand: number[],
   playedBy: number[][],
   forbidden: Set<number>[],
-  simulations: number,
   seed: number,
-): [number[], number[], number[]][] {
+): () => [number[], number[], number[]] {
   const seen = new Set<number>(hand);
   for (const row of playedBy) for (const tile of row) seen.add(tile);
   const unknown = ALL_TILES.filter(tile => !seen.has(tile));
@@ -269,10 +274,9 @@ function sampleDeals(
     return total;
   }
   if (completions(0, 0, 0, 0) === 0n) throw new Error("No existe un reparto compatible con los pases registrados.");
-
   const random = seededRandom(seed);
-  const output: [number[], number[], number[]][] = [];
-  for (let sample = 0; sample < simulations; sample++) {
+
+  return () => {
     const pools: [number[], number[], number[], number[]] = [[], [], [], []];
     const counts: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < unknown.length; i++) {
@@ -297,9 +301,19 @@ function sampleDeals(
         ticket -= choice.ways;
       }
     }
-    output.push([pools[0], pools[1], pools[2]]);
-  }
-  return output;
+    return [pools[0], pools[1], pools[2]];
+  };
+}
+
+function sampleDeals(
+  hand: number[],
+  playedBy: number[][],
+  forbidden: Set<number>[],
+  simulations: number,
+  seed: number,
+): [number[], number[], number[]][] {
+  const nextDeal = createDealSampler(hand, playedBy, forbidden, seed);
+  return Array.from({ length: simulations }, () => nextDeal());
 }
 
 function handPips(hand: Set<number>): number {
@@ -414,4 +428,77 @@ export function recommendWithRollouts(
   });
   candidates.sort((a, b) => b.expectedTeamValue - a.expectedTeamValue || b.winRate - a.winRate);
   return { candidates, simulations, seed };
+}
+
+
+export async function recommendWithRolloutsAsync(
+  hand: number[],
+  playedBy: number[][],
+  forbidden: Set<number>[],
+  left: number | null,
+  right: number | null,
+  simulations = 100,
+  seed = 20261218,
+  onProgress?: (completed: number, total: number) => void,
+  shouldCancel?: () => boolean,
+): Promise<RolloutAnalysis> {
+  if (!Number.isSafeInteger(simulations) || simulations < 1) {
+    throw new Error("Indica una cantidad entera positiva de simulaciones.");
+  }
+  const moves = legalMoves(hand, left, right);
+  if (!moves.length) {
+    return { candidates: [], simulations: 0, requestedSimulations: simulations, seed, cancelled: false };
+  }
+
+  // Una misma tabla DP y una misma secuencia de repartos sirven para todas las candidatas.
+  const nextDeal = createDealSampler(hand, playedBy, forbidden, seed);
+  const counts = moves.map(() => ({ wins: 0, draws: 0, losses: 0 }));
+  let completed = 0;
+
+  for (let index = 0; index < simulations; index++) {
+    if (shouldCancel?.()) break;
+    const deal = nextDeal();
+    for (let moveIndex = 0; moveIndex < moves.length; moveIndex++) {
+      const outcome = simulateDeal(
+        hand, deal, forbidden, moves[moveIndex],
+        seed + index * 1000003 + moveIndex * 9176,
+      );
+      if (outcome === 1) counts[moveIndex].wins++;
+      else if (outcome === 0) counts[moveIndex].draws++;
+      else counts[moveIndex].losses++;
+    }
+    completed = index + 1;
+    onProgress?.(completed, simulations);
+
+    // Ceder el hilo periódicamente permite actualizar la pantalla y atender "Detener".
+    if (completed % 2 === 0 || completed === simulations) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+  }
+
+  const candidates: RolloutCandidate[] = moves.map((move, index) => {
+    const { wins, draws, losses } = counts[index];
+    const n = completed || 1;
+    const p = (wins + 0.5 * draws) / n;
+    const margin = 1.96 * Math.sqrt((p * (1 - p)) / n);
+    const [a, b] = tileFromId(move.tile);
+    return {
+      tile: move.tile,
+      display: `${a}–${b}`,
+      side: move.side,
+      winRate: wins / n,
+      drawRate: draws / n,
+      lossRate: losses / n,
+      expectedTeamValue: (wins - losses) / n,
+      confidence95: [Math.max(0, p - margin), Math.min(1, p + margin)],
+    };
+  });
+  candidates.sort((a, b) => b.expectedTeamValue - a.expectedTeamValue || b.winRate - a.winRate);
+  return {
+    candidates,
+    simulations: completed,
+    requestedSimulations: simulations,
+    seed,
+    cancelled: completed < simulations,
+  };
 }
