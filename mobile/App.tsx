@@ -43,6 +43,7 @@ export default function App() {
   const [turn, setTurn] = useState(0);
   const [selected, setSelected] = useState<number | null>(97);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [handEditOpen, setHandEditOpen] = useState(false);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
   const [history, setHistory] = useState<string[]>(["J3: 9–6 · apertura de ejemplo"]);
   const knownPlayed = useMemo(() => new Set(playedBy.flat()), [playedBy]);
@@ -54,7 +55,7 @@ export default function App() {
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
-    setTurn(0); setSelected(97); setPickerOpen(false);
+    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false);
     setResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
@@ -106,6 +107,28 @@ export default function App() {
     setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
     setSelected(null); setPickerOpen(false); setResult(null);
+  }
+
+  function toggleHandTile(tile: number) {
+    if (turn !== 0 || playedBy[0].length > 0) {
+      Alert.alert("La mano ya está en juego", "La edición de la mano solo se permite antes de que juegues tu primera ficha.");
+      return;
+    }
+    if (hand.includes(tile)) {
+      setHand(hand.filter(t => t !== tile));
+    } else {
+      const limit = 10 - playedBy[0].length;
+      if (hand.length >= limit) {
+        Alert.alert("Mano completa", "Una mano cubana comienza con diez fichas.");
+        return;
+      }
+      if (knownPlayed.has(tile)) {
+        Alert.alert("Ficha ya jugada", "Esa ficha ya está registrada en la mesa.");
+        return;
+      }
+      setHand([...hand, tile].sort((a, b) => a - b));
+    }
+    setResult(null);
   }
 
   function runAnalysis() {
@@ -168,6 +191,23 @@ export default function App() {
           <Text style={styles.sectionTitle}>MIS FICHAS</Text>
           <Text style={styles.sectionMeta}>{hand.length} restantes</Text>
         </View>
+        <Pill active={handEditOpen} onPress={() => {
+          if (playedBy[0].length > 0) {
+            Alert.alert("La mano ya está en juego", "No se puede editar después de registrar tu primera jugada.");
+            return;
+          }
+          setHandEditOpen(!handEditOpen);
+        }}>{handEditOpen ? "Terminar edición" : "Editar mis fichas"}</Pill>
+        {handEditOpen && (
+          <View style={styles.pickerPanel}>
+            <Text style={styles.pickerTitle}>TOCA PARA AÑADIR O QUITAR · MÁXIMO 10</Text>
+            <View style={styles.pickerGrid}>
+              {ALL_TILES.filter(t => !knownPlayed.has(t)).map(tile =>
+                <Tile key={tile} id={tile} compact selected={hand.includes(tile)} onPress={() => toggleHandTile(tile)} />,
+              )}
+            </View>
+          </View>
+        )}
         <View style={styles.hand}>
           {hand.map(tile => <Tile key={tile} id={tile} selected={selected === tile} onPress={() => setSelected(tile)} />)}
           {hand.length === 0 && <Text style={styles.empty}>No quedan fichas en tu mano.</Text>}
