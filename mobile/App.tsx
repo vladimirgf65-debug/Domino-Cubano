@@ -108,7 +108,7 @@ export default function App() {
     setForbidden(nextForbidden);
     setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
-    setSelected(null); setPickerOpen(false); setResult(null);
+    setSelected(null); setPickerOpen(false); setResult(null); setRolloutResult(null);
   }
 
   function toggleHandTile(tile: number) {
@@ -142,6 +142,7 @@ export default function App() {
     try {
       const analysis = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
       setResult(analysis);
+      setRolloutResult(null);
       if (!analysis.candidates.length) Alert.alert("Sin jugadas", "No tienes fichas legales en este turno.");
     } catch (error: any) {
       Alert.alert("No se pudo analizar", error?.message ?? "Revisa las fichas y los pases registrados.");
@@ -154,12 +155,14 @@ export default function App() {
       return;
     }
     const count = Number.parseInt(simulationCount, 10);
-    if (!Number.isFinite(count) || count < 1) {
+    if (!Number.isSafeInteger(count) || count < 1) {
       Alert.alert("Cantidad inválida", "Escribe un número entero mayor que cero.");
       return;
     }
     try {
+      const exact = analyzeMoves(hand, playedBy, forbidden, left, right, turn);
       const analysis = recommendWithRollouts(hand, playedBy, forbidden, left, right, count);
+      setResult(exact);
       setRolloutResult(analysis);
     } catch (error: any) {
       Alert.alert("No se pudo simular", error?.message ?? "Revisa la información registrada.");
@@ -259,7 +262,6 @@ export default function App() {
                 value={simulationCount}
                 onChangeText={setSimulationCount}
                 keyboardType="number-pad"
-                maxLength={7}
                 style={styles.simulationInput}
                 accessibilityLabel="Cantidad de partidas simuladas"
               />
