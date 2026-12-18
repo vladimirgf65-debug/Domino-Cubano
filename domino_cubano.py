@@ -349,7 +349,10 @@ class Position:
             # Prioriza descargar tantos y conservar conexiones para turnos futuros.
             utility=0.25*(a+b)+1.0*flexibility
             evaluated.append((utility,move))
-        best=(max if player%2==0 else min)(value for value,_ in evaluated)
+        # Los cuatro jugadores intentan descargar tantos y conservar conexiones;
+        # la oposición entre equipos se refleja en el resultado terminal, no invirtiendo
+        # una heurística local que haría a los rivales jugar deliberadamente peor.
+        best=max(value for value,_ in evaluated)
         tied=[move for value,move in evaluated if abs(value-best)<1e-12]
         return rng.choice(tied)
 
