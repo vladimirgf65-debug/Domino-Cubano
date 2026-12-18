@@ -19,7 +19,15 @@ Abre Expo Go en Android y escanea el QR que muestra Expo CLI.
 
 ## Crear un APK de prueba
 
-Para generar un APK instalable se debe configurar EAS Build con una cuenta Expo y añadir un perfil de distribución interna. El repositorio contiene el proyecto fuente; todavía no contiene un APK compilado.
+El archivo `eas.json` ya define el perfil `preview` para generar un APK instalable. Se necesita una cuenta Expo y conexión a internet para compilar en EAS Build:
+
+```bash
+npm install -g eas-cli
+eas login
+npm run build:android:apk
+```
+
+EAS compila el APK en la nube y entrega un enlace de descarga cuando finaliza. El repositorio contiene el proyecto fuente y la configuración; todavía no contiene un APK compilado.
 
 ## Qué calcula
 
