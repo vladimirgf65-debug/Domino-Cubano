@@ -1,6 +1,6 @@
 # Domino Cubano para Android
 
-Interfaz nativa con React Native y Expo. La pantalla permite seleccionar fichas, mostrar los extremos de la mesa, registrar jugadas y pases, y ejecutar el análisis combinatorio local.
+Interfaz nativa con React Native y Expo. La pantalla permite editar la mano inicial, mostrar los extremos de la mesa, registrar jugadas y pases, ejecutar el análisis combinatorio exacto de respuestas y simular partidas completas con una cantidad de escenarios que introduce el usuario.
 
 ## Requisitos
 
@@ -20,6 +20,13 @@ Abre Expo Go en Android y escanea el QR que muestra Expo CLI.
 ## Crear un APK de prueba
 
 Para generar un APK instalable se debe configurar EAS Build con una cuenta Expo y añadir un perfil de distribución interna. El repositorio contiene el proyecto fuente; todavía no contiene un APK compilado.
+
+## Qué calcula
+
+- **Análisis combinatorio exacto:** cuenta repartos compatibles con las fichas conocidas y restricciones de pases; calcula quién podría responder primero y los casos de bloqueo para cada jugada.
+- **Simulación de partidas:** muestrea repartos compatibles y juega cada escenario hasta que alguien se queda sin fichas o se bloquea la mesa. La política base de cada asiento solo usa su mano y la mesa.
+- La cantidad de simulaciones se introduce en pantalla. No hay un número máximo fijado por el programa; el tiempo y la memoria del móvil sí son límites físicos. Para empezar, prueba con 100 o 500.
+- El resultado Monte Carlo es una estimación contra la política base incorporada; no constituye una garantía de victoria ni equivale a una solución perfecta de información imperfecta.
 
 ## Nota sobre el motor
 
