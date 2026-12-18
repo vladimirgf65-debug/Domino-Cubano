@@ -11,7 +11,8 @@ Motor Python para dominó cubano **doble-nueve**, cuatro jugadores por parejas, 
 - Distribución exacta de quién sería el primer jugador con una respuesta para cada jugada candidata, incluyendo la posibilidad de bloqueo.
 - Muestreo uniforme de repartos ocultos: cada reparto compatible tiene la misma probabilidad; ya no se usa el DFS aleatorio sesgado.
 - Recomendación que considera las parejas 0-2 contra 1-3 y compara todas las jugadas legales.
-- Pruebas automáticas y ejecución en Android mediante Termux.
+- Solucionador minimax exacto sin límite artificial de profundidad para finales con las cuatro manos conocidas.
+- Aplicación Android fuente en `mobile/` (Expo SDK 58 / React Native 0.88), con registro visual de fichas, mesa, turnos, pases y análisis local.
 
 **Transparencia:** el conteo de repartos y las probabilidades del primer jugador que puede responder son exactos respecto a la información registrada. La clasificación final todavía usa criterios de desempate heurísticos: no equivale a resolver todas las secuencias futuras de la partida ni garantiza la mejor jugada global. No se afirma que haya ganado a todas las estrategias ni existen todavía resultados de torneos reproducibles.
 
@@ -43,6 +44,48 @@ pos.record_pass(player=2)
 ```
 
 Registra los movimientos en orden cronológico. Asientos: 0 usuario, 1 rival, 2 pareja, 3 rival. El lado de la jugada debe ser L o R.
+
+## Aplicación Android
+
+El proyecto fuente de la interfaz está en `mobile/`. Incluye:
+- Pantalla principal con mesa, asientos, mano propia y turnos.
+- Registro de jugadas y pases de los cuatro asientos.
+- Selector de fichas para registrar las fichas que muestran los demás jugadores.
+- Análisis combinatorio local de las jugadas candidatas, sin servidor ni conexión durante la partida.
+
+Para probarla con Expo:
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+El código fuente no es todavía un APK. Para crear un APK instalable hay que ejecutar un build Android con EAS.
+
+## Búsqueda exacta de finales
+
+Cuando se conocen las cuatro manos completas, `search.py` resuelve el final con minimax y poda alfa-beta, sin un límite fijo de profundidad. El valor devuelto es desde el equipo 0/2: +1 gana, 0 empate por bloqueo y -1 pierde.
+
+Ejemplo de uso:
+```python
+from search import solve_complete_deal
+
+result = solve_complete_deal(
+    hands=[
+        [(9, 1), (2, 2)],
+        [(1, 1)],
+        [(2, 4)],
+        [(3, 3)],
+    ],
+    left=9,
+    right=8,
+    turn=0,
+)
+print(result["best_moves"])
+print(result["value"], result["nodes"])
+```
+
+Este solucionador no debe aplicarse a manos ocultas como si las conociera. En la partida real, las cuatro manos completas solo pueden conocerse al final o en una simulación controlada.
 
 ## Reglas modeladas
 
