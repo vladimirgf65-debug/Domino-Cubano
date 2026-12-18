@@ -83,7 +83,7 @@ function responseDistribution(
     const key = `${i},${c0},${c1},${c2}`;
     const cached = memo.get(key);
     if (cached) return cached;
-    const out = visit(i + 1, c0, c1, c2); // ficha que queda fuera
+    const out = [...visit(i + 1, c0, c1, c2)]; // copiar: no mutar una entrada memoizada
     for (const playerIndex of eligible[i]) {
       const next = [...counts] as [number, number, number];
       next[playerIndex] += 1;
