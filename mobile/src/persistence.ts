@@ -51,12 +51,12 @@ export function parseGameState(raw: string): StoredGame | null {
     if (played.length !== value.playedTiles.length) return null;
     const playedSet = new Set<number>();
     for (const tile of value.playedTiles) {
-      tileFromId(tile);
+      assertValidTile(tile);
       if (playedSet.has(tile)) return null;
       playedSet.add(tile);
     }
     if (played.some((tile: number) => !playedSet.has(tile))) return null;
-    for (const row of value.forbidden) for (const tile of row) tileFromId(tile);
+    for (const row of value.forbidden) for (const tile of row) assertValidTile(tile);
     return {
       hand: [...value.hand],
       left: value.left,
