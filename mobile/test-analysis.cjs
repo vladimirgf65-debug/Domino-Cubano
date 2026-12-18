@@ -18,8 +18,15 @@ loaded.filename = sourcePath;
 loaded.paths = Module._nodeModulePaths(__dirname);
 loaded._compile(compiled.outputText, sourcePath);
 
-const { ALL_TILES, tileId, tileFromId, legalMoves, analyzeMoves } = loaded.exports;
+const { ALL_TILES, tileId, tileFromId, legalMoves, analyzeMoves, firstPotentialResponder } = loaded.exports;
 const SAMPLE_HAND = [99, 79, 48, 26, 55, 14, 3, 22, 1, 0];
+
+function passedOnSuits(...values) {
+  return new Set(ALL_TILES.filter(tile => {
+    const [a, b] = tileFromId(tile);
+    return values.some(value => a === value || b === value);
+  }));
+}
 
 function factorial(n) {
   let value = 1n;
@@ -106,4 +113,36 @@ test("rechaza turnos fuera de los cuatro asientos", () => {
     () => analyzeMoves(state.hand, state.playedBy, state.forbidden, 9, 6, 4),
     /cuatro asientos/,
   );
+});
+
+
+test("un pase público en ambos extremos permite saltar al jugador que pasó", () => {
+  const forbidden = [
+    new Set(),
+    passedOnSuits(9, 6),
+    new Set(),
+    new Set(),
+  ];
+  assert.equal(firstPotentialResponder(0, 9, 6, forbidden, []), 2);
+});
+
+test("haber pasado en un solo palo no demuestra que el jugador no pueda responder", () => {
+  const forbidden = [
+    new Set(),
+    passedOnSuits(9),
+    new Set(),
+    new Set(),
+  ];
+  assert.equal(firstPotentialResponder(0, 9, 6, forbidden, []), 1);
+});
+
+test("tras una vuelta sin respuestas se reconoce la posibilidad propia", () => {
+  const forbidden = [
+    new Set(),
+    passedOnSuits(9, 6),
+    passedOnSuits(9, 6),
+    passedOnSuits(9, 6),
+  ];
+  assert.equal(firstPotentialResponder(0, 9, 6, forbidden, [tileId(9, 4)]), 0);
+  assert.equal(firstPotentialResponder(0, 9, 6, forbidden, []), null);
 });
