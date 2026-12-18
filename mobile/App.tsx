@@ -39,6 +39,7 @@ export default function App() {
   const [left, setLeft] = useState<number | null>(9);
   const [right, setRight] = useState<number | null>(6);
   const [playedBy, setPlayedBy] = useState<number[][]>([[], [], [], [96]]);
+  const [playedTiles, setPlayedTiles] = useState<number[]>([96]);
   const [forbidden, setForbidden] = useState<Set<number>[]>([new Set(), new Set(), new Set(), new Set()]);
   const [turn, setTurn] = useState(0);
   const [selected, setSelected] = useState<number | null>(97);
@@ -59,6 +60,7 @@ export default function App() {
     setHand(SAMPLE_HAND);
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
+    setPlayedTiles([96]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
     setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false); setOpeningPlayer(3); setIsDemo(true);
     setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
@@ -87,6 +89,7 @@ export default function App() {
     const nextPlayed = playedBy.map(row => [...row]);
     nextPlayed[turn].push(selected);
     setPlayedBy(nextPlayed);
+    setPlayedTiles([...playedTiles, selected]);
     if (turn === 0) setHand(hand.filter(t => t !== selected));
     setLeft(newLeft); setRight(newRight);
     setHistory([(`J${turn}: ${displayTile(selected)} · ${side === "L" ? "izquierda" : "derecha"}`), ...history].slice(0, 6));
@@ -139,6 +142,7 @@ export default function App() {
     const nextPlayed: number[][] = [[], [], [], []];
     nextPlayed[openingPlayer] = [tile];
     setPlayedBy(nextPlayed);
+    setPlayedTiles([tile]);
     setLeft(a); setRight(b);
     setTurn((openingPlayer + 1) % 4);
     setHistory([`J${openingPlayer}: ${displayTile(tile)} · apertura`]);
@@ -242,6 +246,13 @@ export default function App() {
               <View style={styles.centerMark}><Text style={styles.centerGlyph}>✦</Text><Text style={styles.centerName}>MESA</Text></View>
               <Text style={styles.chain}>···</Text>
               <View style={styles.endBox}><Text style={styles.endLabel}>DER.</Text><Text style={styles.endNumber}>{right ?? "—"}</Text></View>
+            </View>
+
+            <View style={styles.chainTrack}>
+              <Text style={styles.tableCaption}>FICHAS JUGADAS</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chainTiles}>
+                {playedTiles.slice(-10).map((tile, index) => <Tile key={`${tile}-${index}`} id={tile} compact />)}
+              </ScrollView>
             </View>
             <Text style={styles.turnText}>TURNO ACTUAL · {currentSeat}</Text>
           </View>
@@ -429,6 +440,8 @@ const styles = StyleSheet.create({
   centerName: { color: COLORS.cream, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   chain: { color: "#83A592", fontSize: 15, letterSpacing: 1 },
   turnText: { color: COLORS.lime, fontSize: 10, letterSpacing: 1.2, fontWeight: "900", marginTop: 12 },
+  chainTrack: { width: "100%", alignItems: "center", marginTop: 10, gap: 6 },
+  chainTiles: { gap: 5, paddingHorizontal: 4, alignItems: "center" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 },
   sectionTitle: { color: COLORS.cream, fontSize: 12, fontWeight: "900", letterSpacing: 1.4 },
   sectionMeta: { color: COLORS.muted, fontSize: 10, letterSpacing: 0.8 },
