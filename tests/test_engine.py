@@ -68,3 +68,53 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(all(t not in p.forbidden[1] for t in first[1]))
 
 if __name__=="__main__": unittest.main()
+
+
+import unittest
+from domino_cubano import tile_id
+from search import solve_complete_deal
+
+
+class ExactSearchTests(unittest.TestCase):
+    def test_immediate_out_is_exact_team_win(self):
+        hands = [
+            [tile_id(9, 1)],
+            [tile_id(2, 2)],
+            [tile_id(3, 3)],
+            [tile_id(4, 4)],
+        ]
+        result = solve_complete_deal(hands, 9, 5, turn=0)
+        self.assertEqual(result["value"], 1)
+        self.assertTrue(result["exact"])
+        self.assertEqual(result["best_moves"][0]["display"], "1-9")
+
+    def test_block_counts_team_pips(self):
+        hands = [
+            [tile_id(0, 0)],
+            [tile_id(1, 1)],
+            [tile_id(2, 2)],
+            [tile_id(3, 3)],
+        ]
+        result = solve_complete_deal(hands, 9, 8, turn=0)
+        self.assertEqual(result["value"], 1)
+        self.assertEqual(result["best_moves"], [])
+
+    def test_all_legal_root_choices_are_returned(self):
+        hands = [
+            [tile_id(9, 1), tile_id(9, 2)],
+            [tile_id(1, 1)],
+            [tile_id(2, 2)],
+            [tile_id(3, 3)],
+        ]
+        result = solve_complete_deal(hands, 9, 8, turn=0)
+        self.assertEqual({m["tile"] for m in result["candidates"]},
+                         {tile_id(9, 1), tile_id(9, 2)})
+
+    def test_rejects_duplicate_tiles(self):
+        hands = [[tile_id(1, 1)], [tile_id(1, 1)], [], []]
+        with self.assertRaises(ValueError):
+            solve_complete_deal(hands, 9, 8)
+
+
+if __name__ == "__main__":
+    unittest.main()
