@@ -7,12 +7,13 @@ Motor Python para dominó cubano **doble-nueve**, cuatro jugadores por parejas, 
 - Catálogo completo de 55 fichas.
 - Registro de fichas jugadas por asiento y de los dos extremos de la mesa.
 - Registro de pases: un pase restringe las fichas que ese jugador podría tener.
-- Generador de repartos ocultos compatibles con la información conocida.
-- Conteo combinatorio dinámico para calcular la probabilidad de que el siguiente jugador tenga una respuesta.
-- Recomendación heurística que considera la pareja 0-2 contra 1-3.
+- Conteo exacto, mediante programación dinámica, de todos los repartos ocultos compatibles con la mano, las fichas jugadas y los pases.
+- Distribución exacta de quién sería el primer jugador con una respuesta para cada jugada candidata, incluyendo la posibilidad de bloqueo.
+- Muestreo uniforme de repartos ocultos: cada reparto compatible tiene la misma probabilidad; ya no se usa el DFS aleatorio sesgado.
+- Recomendación que considera las parejas 0-2 contra 1-3 y compara todas las jugadas legales.
 - Pruebas automáticas y ejecución en Android mediante Termux.
 
-**Transparencia:** esta versión no se presenta como una IA que haya demostrado ganar a todas las estrategias. La recomendación combina una probabilidad combinatoria exacta para el evento de respuesta del siguiente asiento con criterios heurísticos; todavía no incorpora búsqueda completa de árbol ni resultados de torneos reproducibles.
+**Transparencia:** el conteo de repartos y las probabilidades del primer jugador que puede responder son exactos respecto a la información registrada. La clasificación final todavía usa criterios de desempate heurísticos: no equivale a resolver todas las secuencias futuras de la partida ni garantiza la mejor jugada global. No se afirma que haya ganado a todas las estrategias ni existen todavía resultados de torneos reproducibles.
 
 ## Instalar en Termux
 
@@ -54,9 +55,10 @@ Registra los movimientos en orden cronológico. Asientos: 0 usuario, 1 rival, 2 
 ## Limitaciones conocidas
 
 - Los datos introducidos deben ser correctos: asiento, ficha, extremo y orden de los pases.
-- El cálculo combinatorio puede tardar varios segundos en posiciones con poca información.
-- La recomendación no es una búsqueda completa del árbol de juego ni una garantía de victoria.
-- El generador de repartos construye escenarios compatibles; no garantiza un muestreo uniforme de todos los repartos posibles.
+- El conteo dinámico evita enumerar uno por uno los repartos: calcula su cantidad y la distribución de respuestas con estados combinatorios.
+- El muestreo uniforme sirve para simulaciones, pero una simulación no sustituye el conteo exacto.
+- La recomendación actual calcula exactamente quién respondería primero si los jugadores pasan cuando no pueden jugar; todavía no anticipa qué ficha escogerá ese primer jugador ni resuelve el árbol completo posterior.
+- No hay un límite fijo de profundidad en el conteo combinatorio, pero eso no significa que el teléfono pueda analizar en tiempo real todas las partidas futuras posibles. El árbol completo crece de forma explosiva.
 
 ## Pruebas
 
