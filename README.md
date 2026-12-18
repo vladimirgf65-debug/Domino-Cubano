@@ -11,6 +11,7 @@ Motor Python para dominó cubano **doble-nueve**, cuatro jugadores por parejas, 
 - Distribución exacta de quién sería el primer jugador con una respuesta para cada jugada candidata, incluyendo la posibilidad de bloqueo.
 - Muestreo uniforme de repartos ocultos: cada reparto compatible tiene la misma probabilidad; ya no se usa el DFS aleatorio sesgado.
 - Recomendación que considera las parejas 0-2 contra 1-3 y compara todas las jugadas legales.
+- Simulación Monte Carlo de partidas completas desde cada jugada candidata, con muestreo uniforme de repartos ocultos y política base limitada a la información pública y la mano propia.
 - Solucionador minimax exacto sin límite artificial de profundidad para finales con las cuatro manos conocidas.
 - Aplicación Android fuente en `mobile/` (Expo SDK 58 / React Native 0.88), con registro visual de fichas, mesa, turnos, pases y análisis local.
 
@@ -86,6 +87,21 @@ print(result["value"], result["nodes"])
 ```
 
 Este solucionador no debe aplicarse a manos ocultas como si las conociera. En la partida real, las cuatro manos completas solo pueden conocerse al final o en una simulación controlada.
+
+## Simular desde la primera jugada
+
+El motor también puede comparar las jugadas simulando partidas completas sobre repartos ocultos uniformes:
+```python
+from domino_cubano import new_position
+
+pos = new_position([(9,9),(9,7),(8,4),(6,2),(5,5),(4,1),(3,0),(2,2),(1,0),(0,0)])
+pos.left, pos.right = 9, 6
+result = pos.recommend_monte_carlo(simulations=1000, seed=42)
+print(result["move"])
+print(result["candidates"])
+```
+
+Las simulaciones son reproducibles con la misma semilla. Cada jugador virtual elige usando su propia mano y la mesa, sin consultar las manos ocultas. Es una estimación contra esa política base, no una prueba de juego perfecto ni una garantía de victoria. El número de simulaciones lo decide el usuario; el límite real es el tiempo y la memoria disponibles.
 
 ## Reglas modeladas
 
