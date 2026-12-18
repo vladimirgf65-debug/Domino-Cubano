@@ -44,6 +44,8 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(97);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [handEditOpen, setHandEditOpen] = useState(false);
+  const [openingEditOpen, setOpeningEditOpen] = useState(false);
+  const [openingPlayer, setOpeningPlayer] = useState(3);
   const [result, setResult] = useState<ReturnType<typeof analyzeMoves> | null>(null);
   const [rolloutResult, setRolloutResult] = useState<ReturnType<typeof recommendWithRollouts> | null>(null);
   const [simulationCount, setSimulationCount] = useState("100");
@@ -57,7 +59,7 @@ export default function App() {
     setLeft(9); setRight(6);
     setPlayedBy([[], [], [], [96]]);
     setForbidden([new Set(), new Set(), new Set(), new Set()]);
-    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false);
+    setTurn(0); setSelected(97); setPickerOpen(false); setHandEditOpen(false); setOpeningEditOpen(false);
     setResult(null); setRolloutResult(null); setHistory(["J3: 9–6 · apertura de ejemplo"]);
   }
 
@@ -109,6 +111,35 @@ export default function App() {
     setHistory([(`J${turn}: PASÓ`), ...history].slice(0, 6));
     setTurn((turn + 1) % 4);
     setSelected(null); setPickerOpen(false); setResult(null); setRolloutResult(null);
+  }
+
+  function chooseOpening(tile: number) {
+    const previousMoves = playedBy.reduce((sum, row) => sum + row.length, 0);
+    if (previousMoves > 1) {
+      Alert.alert("La partida ya avanzó", "Solo puedes cambiar la apertura antes de registrar más jugadas.");
+      return;
+    }
+    if (openingPlayer === 0 && !hand.includes(tile)) {
+      Alert.alert("Ficha no disponible", "Si tú abres, debes elegir una de tus fichas.");
+      return;
+    }
+    if (openingPlayer !== 0 && hand.includes(tile)) {
+      Alert.alert("Ficha en tu mano", "Un rival no puede abrir con una ficha que tienes tú.");
+      return;
+    }
+    const [a, b] = tileFromId(tile);
+    const nextPlayed: number[][] = [[], [], [], []];
+    nextPlayed[openingPlayer] = [tile];
+    if (openingPlayer === 0) setHand(hand.filter(t => t !== tile));
+    setPlayedBy(nextPlayed);
+    setLeft(a); setRight(b);
+    setTurn((openingPlayer + 1) % 4);
+    setHistory([`J${openingPlayer}: ${displayTile(tile)} · apertura`]);
+    setSelected(null);
+    setPickerOpen(false);
+    setOpeningEditOpen(false);
+    setResult(null);
+    setRolloutResult(null);
   }
 
   function toggleHandTile(tile: number) {
@@ -228,6 +259,31 @@ export default function App() {
             <View style={styles.pickerGrid}>
               {ALL_TILES.filter(t => !knownPlayed.has(t)).map(tile =>
                 <Tile key={tile} id={tile} compact selected={hand.includes(tile)} onPress={() => toggleHandTile(tile)} />,
+              )}
+            </View>
+          </View>
+        )}
+        <Pill active={openingEditOpen} onPress={() => {
+          if (playedBy.reduce((sum, row) => sum + row.length, 0) > 1) {
+            Alert.alert("La partida ya avanzó", "La apertura solo se puede cambiar antes de registrar otras jugadas.");
+            return;
+          }
+          setOpeningEditOpen(!openingEditOpen);
+        }}>{openingEditOpen ? "Cerrar apertura" : "Editar apertura y quién salió"}</Pill>
+        {openingEditOpen && (
+          <View style={styles.pickerPanel}>
+            <Text style={styles.pickerTitle}>¿QUIÉN ABRIÓ LA PARTIDA?</Text>
+            <View style={styles.actionRow}>
+              {[0, 1, 2, 3].map(player => (
+                <Pill key={player} active={openingPlayer === player} onPress={() => setOpeningPlayer(player)}>
+                  {["Tú", "Rival", "Pareja", "Rival"][player]}
+                </Pill>
+              ))}
+            </View>
+            <Text style={styles.pickerTitle}>ELIGE LA FICHA DE APERTURA</Text>
+            <View style={styles.pickerGrid}>
+              {ALL_TILES.filter(tile => openingPlayer === 0 ? hand.includes(tile) : !hand.includes(tile)).map(tile =>
+                <Tile key={tile} id={tile} compact selected={playedBy[openingPlayer]?.includes(tile)} onPress={() => chooseOpening(tile)} />,
               )}
             </View>
           </View>
